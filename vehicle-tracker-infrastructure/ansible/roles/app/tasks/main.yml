@@ -8,6 +8,17 @@
     fail_msg: POSTGRES_USER and POSTGRES_PASSWORD must be set in the environment.
     quiet: true
 
+# An empty value in an env file would only show up later, as a container that never becomes healthy.
+# Loops over the names: a failed assert prints the loop item, and the whole entry would print its secrets.
+- name: Check the application service variables are set
+  ansible.builtin.assert:
+    that: >-
+      (app_services | selectattr('name', 'equalto', item) | first).env.values()
+      | map('string') | map('length') | min > 0
+    fail_msg: "A variable of {{ item }} is empty. Set its secrets in the environment (see group_vars/all.yml)."
+    quiet: true
+  loop: "{{ app_services | map(attribute='name') | list }}"
+
 - name: Create app directories
   ansible.builtin.file:
     path: "{{ app_dir }}/{{ item }}"
@@ -21,6 +32,25 @@
     dest: "{{ app_dir }}/env/postgres.env"
     mode: "0600"
   no_log: true
+
+- name: Render the application service env files
+  ansible.builtin.template:
+    src: service.env.j2
+    dest: "{{ app_dir }}/env/{{ item.name }}.env"
+    mode: "0600"
+  loop: "{{ app_services }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+# CI tags the images with the first 10 characters of the commit SHA. This rejects `latest`.
+# Loops over the names, for the same reason as the check above.
+- name: Check the image tags are commit tags
+  ansible.builtin.assert:
+    that: (app_services | selectattr('name', 'equalto', item) | first).tag is match('^[0-9a-f]{10}$')
+    fail_msg: "The tag of {{ item }} must be a 10-character commit tag (see group_vars/all.yml)."
+    quiet: true
+  loop: "{{ app_services | map(attribute='name') | list }}"
 
 - name: Copy the kafka env file
   ansible.builtin.copy:

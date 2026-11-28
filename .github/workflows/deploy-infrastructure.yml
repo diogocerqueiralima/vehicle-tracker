@@ -52,6 +52,7 @@ jobs:
           ANSIBLE_HOST_KEY_CHECKING: 'False'
           POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          KEYCLOAK_ISSUER_URI: ${{ secrets.KEYCLOAK_ISSUER_URI }}
         run: ansible-playbook playbooks/deploy.yml
 
       - name: Remove the SSH key

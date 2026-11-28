@@ -22,6 +22,29 @@ mosquitto_image: docker.io/library/eclipse-mosquitto:2.0.23
 nginx_image: docker.io/library/nginx:1.31.10
 kafka_image: docker.io/apache/kafka:4.4.0
 
+# Application services, built by CI and pushed to Harbor. The compose file and the env files are
+# rendered from this list. Each entry has:
+#   name         compose service name, also the image name in Harbor and the env file name
+#   port         HTTP port inside the container (not published on the host)
+#   health_path  path of the health endpoint, including the context path
+#   tag          image tag, the 10-character commit SHA set by the backend build
+#   depends_on   compose services that must be healthy before this one starts
+#   env          content of the env file; secrets come from the environment
+app_image_registry: registry.homelab/vehicle-tracker
+# Image tags. Change one here to upgrade or roll back a service. Keep the quotes: YAML reads a tag
+# made only of digits as a number.
+api_gateway_tag: "3bfba73cc2"
+app_services:
+  - name: api-gateway
+    port: 8080
+    health_path: /actuator/health
+    tag: "{{ api_gateway_tag }}"
+    depends_on: []
+    env:
+      KEYCLOAK_ISSUER_URI: "{{ lookup('env', 'KEYCLOAK_ISSUER_URI') }}"
+      ASSET_SERVICE_URI: http://asset-service:8080
+      IDENTITY_SERVICE_URI: http://identity-service:8080
+
 # Topics created on every deploy, if missing. Empty until the services use Kafka.
 # Each entry needs `name` and `partitions`, for example: { name: my-topic, partitions: 3 }
 kafka_topics: []
