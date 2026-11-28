@@ -6,6 +6,31 @@ x-podman:
   in_pod: false
 
 services:
+{% for service in app_services %}
+  {{ service.name }}:
+    container_name: "app_{{ service.name | replace('-', '_') }}"
+    image: "{{ app_image_registry }}/{{ service.name }}:{{ service.tag }}"
+    restart: unless-stopped
+    env_file: ./env/{{ service.name }}.env
+    # podman-compose only recreates containers when this file changes, not when an env file does.
+    labels:
+      env-hash: "{{ service.env | to_json(sort_keys=true) | hash('sha1') }}"
+    networks: [backend]
+{% if service.depends_on %}
+    depends_on:
+{% for dependency in service.depends_on %}
+      {{ dependency }}:
+        condition: service_healthy
+{% endfor %}
+{% endif %}
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:{{ service.port }}{{ service.health_path }}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+{% endfor %}
   postgres:   # TimescaleDB
     container_name: "app_postgres"
     image: {{ postgres_image }}

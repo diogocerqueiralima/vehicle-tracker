@@ -8,6 +8,11 @@ on:
       - '.github/workflows/build-push-backend.yml'
   workflow_dispatch:
 
+# One build at a time, so an older build cannot finish last and put an older tag in the pull request
+concurrency:
+  group: build-push-backend
+  cancel-in-progress: false
+
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
@@ -51,3 +56,24 @@ jobs:
       - name: Tear down WireGuard
         if: always()
         run: sudo wg-quick down wg0 || true
+
+  # Opens (or updates) a pull request that sets the new image tags in the Ansible variables. Merging it
+  # deploys the new version. `main` only accepts pull requests, so the tag cannot be pushed directly.
+  update-image-tags:
+    needs: build-and-push
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Also needs the repository setting "Allow GitHub Actions to create and approve pull requests".
+    # The checks of a pull request opened with this token wait until someone approves them.
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0 # the step below compares with the commit of the current tag
+      - name: Open a pull request with the new tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/update-image-tags.sh
