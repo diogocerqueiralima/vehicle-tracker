@@ -2,9 +2,45 @@
 deploy_user: deploy
 # Public key (not a secret) that GitHub Actions uses to log in as the deploy user
 deploy_ssh_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICrB8C/is3+ymCJNcPdh8h7iRNqMCvgW76cpZpacvW4R github-actions-deploy"
-firewall_tcp_ports: ["80", "443"]
+firewall_tcp_ports: ["80", "443", "8883"]
 
 # Secrets come from the environment (GitHub Secrets), never from the repo
 harbor_url: "{{ lookup('env', 'HARBOR_URL') }}"
 harbor_username: "{{ lookup('env', 'HARBOR_USERNAME') }}"
 harbor_password: "{{ lookup('env', 'HARBOR_PASSWORD') }}"
+
+# Where the app role renders the compose file and the env files (on the VPS)
+app_dir: "/home/{{ deploy_user }}/app"
+
+# Postgres superuser
+postgres_user: "{{ lookup('env', 'POSTGRES_USER') }}"
+postgres_password: "{{ lookup('env', 'POSTGRES_PASSWORD') }}"
+
+# Third-party images are pinned to an exact version, never `latest`
+postgres_image: docker.io/timescale/timescaledb:2.32.1-pg18
+mosquitto_image: docker.io/library/eclipse-mosquitto:2.0.23
+nginx_image: docker.io/library/nginx:1.31.10
+kafka_image: docker.io/apache/kafka:4.4.0
+
+# Topics created on every deploy, if missing. Empty until the services use Kafka.
+# Each entry needs `name` and `partitions`, for example: { name: my-topic, partitions: 3 }
+kafka_topics: []
+
+# tpm2-pkcs11: where the store lives (on the VPS), and the token and key labels the service uses
+tpm_store_dir: "/home/{{ deploy_user }}/.tpm2_pkcs11"
+tpm_token_label: IDENTITY_SERVICE_CA
+tpm_key_label: identity-service-ca-key
+
+# Certificate created with the TPM key and exported (public part only) to the host
+tls_cert_dir: /etc/tracker/certs
+tpm_ca_subject: "/CN=Vehicle Tracker Identity Service CA"
+tpm_ca_validity_days: 3650
+identity_ca_cert_file: identity-service.crt
+
+# TLS certificate and key that the app uses to serve HTTPS/MQTTS.
+tls_cert_file: tracker.crt
+tls_key_file: tracker.key
+
+# PINs come from the environment, never from the repo
+tpm_so_pin: "{{ lookup('env', 'TPM_SO_PIN') }}"
+tpm_user_pin: "{{ lookup('env', 'TPM_USER_PIN') }}"
