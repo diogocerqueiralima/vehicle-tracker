@@ -22,6 +22,12 @@
     mode: "0600"
   no_log: true
 
+- name: Copy the kafka env file
+  ansible.builtin.copy:
+    src: kafka/kafka.env
+    dest: "{{ app_dir }}/env/kafka.env"
+    mode: "0600"
+
 - name: Check the TLS certificate, key and Identity Service CA exist
   ansible.builtin.stat:
     path: "{{ tls_cert_dir }}/{{ item }}"
@@ -93,6 +99,30 @@
          + ((lookup('ansible.builtin.template', 'compose.yml.j2') | from_yaml).services.values()
             | map(attribute='container_name') | list) }}
   changed_when: false
+
+# Runs after the wait above, because the broker must be up. Existing topics are left unchanged,
+# so editing `partitions` here does not alter a topic that already exists.
+- name: Create the Kafka topics
+  ansible.builtin.command:
+    argv:
+      - podman
+      - exec
+      - app_kafka
+      - /opt/kafka/bin/kafka-topics.sh
+      - --bootstrap-server
+      - localhost:9092
+      - --create
+      - --if-not-exists
+      - --topic
+      - "{{ item.name }}"
+      - --partitions
+      - "{{ item.partitions }}"
+      - --replication-factor
+      - "1" # single broker
+  loop: "{{ kafka_topics }}"
+  register: kafka_topic
+  # noinspection YAMLIncompatibleTypes
+  changed_when: "'Created topic' in kafka_topic.stdout"
 
 # A config change does not recreate the container. A reload is not enough either: Ansible replaces the
 # file, and a single-file bind mount keeps pointing to the old one until the container restarts.
