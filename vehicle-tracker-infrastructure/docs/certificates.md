@@ -31,16 +31,13 @@ tls_key_file: tracker.key
 identity_ca_cert_file: identity-service.crt
 ```
 
-Two places use them:
+The **`common` role** (runs in `playbooks/site.yml`, as root) sets the group `deploy` and mode `0640` on the certificate and the key. It fails if the files do not exist.
 
-- **`common` role** (runs in `playbooks/site.yml`, as root): sets the group `deploy` and mode `0640` on the certificate and the key. It fails if the files do not exist.
-- **`app` role** (runs in `playbooks/deploy.yml`, as the `deploy` user): checks that the three files exist (certificate, key and Identity Service CA), then mounts them read-only into the `mosquitto` container.
-
-Run `site.yml` once after placing or replacing the files, because only that playbook has root access. The `deploy.yml` playbook cannot change their permissions.
+How the k3s deploy gives these files to the pods is still to be decided ([#283](https://github.com/diogocerqueiralima/vehicle-tracker/issues/283)).
 
 ## How the broker uses them
 
-Inside the `mosquitto` container the files are always mounted at the same paths, whatever their names are on the host:
+`mosquitto.conf` expects the files at these paths:
 
 ```
 /mosquitto/certs/tracker.crt
@@ -56,7 +53,7 @@ Inside the `mosquitto` container the files are always mounted at the same paths,
 - `use_identity_as_username true`: the CN of the device certificate becomes the MQTT username, so no password file is needed.
 - `allow_anonymous false`: connections without an identity are refused.
 
-Mosquitto reads them at startup. The `mosquitto` container runs with `userns_mode: keep-id` and as the uid of the `deploy` user, so the process has the same identity inside and outside the container and does not drop to an unprivileged subuid. This is why the `deploy` user must be able to read the key (`0640`, group `deploy`), and why the Mosquitto config and ACL can be private to the `deploy` user (`0600`). The Identity Service CA is public, so it is exported by the `tpm` role with mode `0644`.
+Mosquitto reads them at startup. The user that runs Mosquitto must be able to read the key. The Identity Service CA is public, so it is exported by the `tpm` role with mode `0644`.
 
 ## Homelab Root CA
 

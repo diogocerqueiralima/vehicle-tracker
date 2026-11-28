@@ -57,8 +57,8 @@ jobs:
         if: always()
         run: sudo wg-quick down wg0 || true
 
-  # Opens (or updates) a pull request that sets the new image tags in the Ansible variables. Merging it
-  # deploys the new version. `main` only accepts pull requests, so the tag cannot be pushed directly.
+  # Opens (or updates) a pull request that sets the new image tags in the Ansible variables.
+  # `main` only accepts pull requests, so the tag cannot be pushed directly.
   update-image-tags:
     needs: build-and-push
     if: github.ref == 'refs/heads/main'

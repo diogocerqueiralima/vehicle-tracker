@@ -1,7 +1,12 @@
 ---
-# Fast deploy: renders the config and updates the services. Runs as the deploy user, no root.
+# The Podman Compose deploy was removed and the k3s one does not exist yet (#283). This fails on
+# purpose, so that a run cannot look like a successful deploy.
 - name: Deploy services
   hosts: all
-  remote_user: deploy
-  roles:
-    - app
+  gather_facts: false
+  tasks:
+    - name: Stop because there is nothing to deploy yet
+      ansible.builtin.fail:
+        msg: The k3s deploy is not implemented yet, see issue 283.
+      delegate_to: localhost
+      run_once: true

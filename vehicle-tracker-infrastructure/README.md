@@ -2,11 +2,17 @@
 
 Documentation for `vehicle-tracker-infrastructure`, the part of the project that deploys the vehicle tracker services to the VPS.
 
-The services are described with Podman Compose and deployed with Ansible from GitHub Actions. The VPS runs in a homelab, so the workflow reaches it through a WireGuard tunnel and then connects over SSH.
+The platform is moving from Podman Compose to k3s ([#283](https://github.com/diogocerqueiralima/vehicle-tracker/issues/283)). The Compose setup was removed and the k3s deploy does not exist yet, so **nothing can be deployed from this repository for now**. `playbooks/deploy.yml` fails on purpose, and the **Deploy Infrastructure** workflow only runs manually.
+
+The deploy will keep using Ansible from GitHub Actions. The VPS runs in a homelab, so the workflow reaches it through a WireGuard tunnel and then connects over SSH.
+
+## Users
+
+- `playbooks/site.yml` provisions the host. A maintainer runs it by hand from their PC, as `root`. Root's SSH key is never stored in GitHub.
+- `playbooks/deploy.yml` runs from GitHub Actions as `deploy`, an unprivileged user. Its private key is the `VPS_SSH_KEY` secret, so a leak from CI does not give root access.
 
 ## Contents
 
-- [Overview](docs/overview.md): the research and design for automating the infrastructure. It covers the deployment flow, the repository layout, the Podman Compose setup and how the CI/CD workflows deploy only the services that changed.
 - [Certificates](docs/certificates.md): the TLS certificates on the VPS, how Ansible sets their permissions and how the containers use them.
 - [TPM](docs/tpm.md): what a TPM is, why the Identity Service CA key lives in one and how the `tpm` Ansible role sets it up.
 
@@ -21,7 +27,7 @@ ansible-galaxy collection install -r requirements.yml
 
 ## Deploy secrets
 
-`playbooks/deploy.yml` reads these from the environment. The **Deploy Infrastructure** workflow takes them from GitHub Secrets, together with `WG_CONFIG_FILE` and `VPS_SSH_KEY`.
+The deploy reads these from the environment. The **Deploy Infrastructure** workflow takes them from GitHub Secrets, together with `WG_CONFIG_FILE` and `VPS_SSH_KEY`.
 
 | Variable | Used by |
 |---|---|
@@ -32,9 +38,9 @@ ansible-galaxy collection install -r requirements.yml
 
 The application services are listed in `app_services`, in `ansible/inventory/production/group_vars/all.yml`. Their images are `registry.homelab/vehicle-tracker/<service>:<tag>`, and each tag is a variable in the same file, such as `api_gateway_tag`.
 
-To upgrade or roll back a service, change its tag and merge the change to `main`. The **Deploy Infrastructure** workflow then deploys it.
+The tags will set the versions to upgrade or roll back to once the k3s deploy exists.
 
-After the images are pushed, the **Backend Build & Push** workflow runs `.github/scripts/update-image-tags.sh`. It opens one pull request, on the `chore/update-image-tags` branch, with the new tag of each service that changed. Merging it deploys those versions. A newer build updates the same pull request.
+After the images are pushed, the **Backend Build & Push** workflow runs `.github/scripts/update-image-tags.sh`. It opens one pull request, on the `chore/update-image-tags` branch, with the new tag of each service that changed. Merging it only records those versions for now. A newer build updates the same pull request.
 
 A service changed if a file copied into its image is different from the version of the tag on `main`. The script reads those files from the `COPY` lines of the service's `Containerfile`. For other changes, such as a new base image or a change to the build script, update the tag by hand.
 
