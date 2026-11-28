@@ -21,11 +21,32 @@ services:
       retries: 5
       start_period: 30s
 
+  kafka:
+    container_name: "app_kafka"
+    image: {{ kafka_image }}
+    restart: unless-stopped
+    env_file: ./env/kafka.env
+    # podman-compose only recreates containers when this file changes, not when an env file does.
+    labels:
+      env-hash: "{{ lookup('ansible.builtin.file', 'kafka/kafka.env') | hash('sha1') }}"
+    networks: [backend]
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
   mosquitto:
     container_name: "app_mosquitto"
     image: {{ mosquitto_image }}
     restart: unless-stopped
     userns_mode: keep-id # keep the same uid inside the container
+    # podman-compose only recreates containers when this file changes, not when a mounted file does.
+    labels:
+      config-hash: "{{ (lookup('ansible.builtin.file', 'mqtt/mosquitto.conf') ~ lookup('ansible.builtin.file', 'mqtt/mosquitto.acl')) | hash('sha1') }}"
     networks: [backend]
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
@@ -68,4 +89,5 @@ networks:
 
 volumes:
   postgres_data:
+  kafka_data:
   mosquitto_data:

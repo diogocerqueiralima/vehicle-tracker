@@ -20,6 +20,11 @@ postgres_password: "{{ lookup('env', 'POSTGRES_PASSWORD') }}"
 postgres_image: docker.io/timescale/timescaledb:2.32.1-pg18
 mosquitto_image: docker.io/library/eclipse-mosquitto:2.0.23
 nginx_image: docker.io/library/nginx:1.31.10
+kafka_image: docker.io/apache/kafka:4.4.0
+
+# Topics created on every deploy, if missing. Empty until the services use Kafka.
+# Each entry needs `name` and `partitions`, for example: { name: my-topic, partitions: 3 }
+kafka_topics: []
 
 # tpm2-pkcs11: where the store lives (on the VPS), and the token and key labels the service uses
 tpm_store_dir: "/home/{{ deploy_user }}/.tpm2_pkcs11"
