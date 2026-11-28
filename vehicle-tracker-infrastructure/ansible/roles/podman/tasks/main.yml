@@ -23,7 +23,7 @@
 
 - name: Install Harbor CA
   ansible.builtin.copy:
-    src: "ca.crt"
+    src: "{{ homelab_ca_src }}"
     dest: "/etc/containers/certs.d/{{ harbor_url }}/ca.crt"
     mode: "0644"
 

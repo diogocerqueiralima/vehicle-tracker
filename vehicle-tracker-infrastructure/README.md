@@ -25,6 +25,18 @@ cd ansible
 ansible-galaxy collection install -r requirements.yml
 ```
 
+## k3s
+
+The `k3s` role, part of `site.yml`, installs the version in `k3s_version` as a single server node:
+
+- **Harbor:** `/etc/rancher/k3s/registries.yaml` holds the credentials, from `HARBOR_USERNAME` and `HARBOR_PASSWORD`, and points to the homelab CA. Only `root` can read it.
+- **Secrets:** encryption at rest is enabled. The key is on the same host.
+- **Firewall:** `ufw` stays on and allows the pod and service networks. The Kubernetes API (6443) is not opened.
+- **Access:** only `root` can read the kubeconfig, so the `deploy` user cannot use the cluster yet. Its limited permissions are still to be set up.
+- **Traefik:** the bundled Traefik is enabled until the choice between it and nginx is made. It uses ports 80 and 443. `ufw` may not block the ports that Kubernetes publishes, so check from outside what is reachable.
+
+Run it on a test VM before the VPS ([#283](https://github.com/diogocerqueiralima/vehicle-tracker/issues/283)).
+
 ## Deploy secrets
 
 The deploy reads these from the environment. The **Deploy Infrastructure** workflow takes them from GitHub Secrets, together with `WG_CONFIG_FILE` and `VPS_SSH_KEY`.

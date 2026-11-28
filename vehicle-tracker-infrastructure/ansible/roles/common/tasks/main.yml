@@ -1,7 +1,7 @@
 ---
 - name: Install base tools
   ansible.builtin.apt:
-    name: [python3, ufw, sudo]
+    name: [python3, ufw, sudo, curl, ca-certificates]
     state: present
     update_cache: true
 

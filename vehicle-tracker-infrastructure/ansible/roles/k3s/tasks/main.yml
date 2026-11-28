@@ -1,0 +1,124 @@
+---
+# Installs k3s as a single server node. It runs as root and uses its own containerd.
+- name: Check the Harbor variables are set
+  ansible.builtin.assert:
+    that:
+      - harbor_url | length > 0
+      - harbor_username | length > 0
+      - harbor_password | length > 0
+    fail_msg: >-
+      HARBOR_URL, HARBOR_USERNAME and HARBOR_PASSWORD must be set in the environment.
+      HARBOR_URL is the host name without https://, e.g. registry.homelab.
+    quiet: true
+
+# The firewall from the common role stays on. These are the rules the k3s docs list to keep ufw,
+# except 6443: the Kubernetes API is not opened, because deploys connect to the host over SSH.
+- name: Allow traffic from the pod and service networks
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ item }}"
+  loop: "{{ k3s_cluster_cidrs }}"
+
+# The configuration is written before the install, so k3s uses it from the first start
+- name: Create the k3s configuration directory
+  ansible.builtin.file:
+    path: "{{ k3s_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the homelab CA, which signs the Harbor certificate
+  ansible.builtin.copy:
+    src: "{{ homelab_ca_src }}"
+    dest: "{{ k3s_config_dir }}/homelab-ca.crt"
+    owner: root
+    group: root
+    mode: "0644"
+  register: k3s_ca
+
+- name: Configure k3s
+  ansible.builtin.copy:
+    src: config.yaml
+    dest: "{{ k3s_config_dir }}/config.yaml"
+    owner: root
+    group: root
+    mode: "0600"
+  register: k3s_config
+
+- name: Configure access to Harbor
+  ansible.builtin.template:
+    src: registries.yaml.j2
+    dest: "{{ k3s_config_dir }}/registries.yaml"
+    owner: root
+    group: root
+    mode: "0600"
+  register: k3s_registries
+  no_log: true
+
+- name: Read the installed k3s version
+  ansible.builtin.command: /usr/local/bin/k3s --version
+  register: k3s_installed
+  changed_when: false
+  failed_when: false
+
+- name: Check if k3s must be installed or changed to another version
+  ansible.builtin.set_fact:
+    k3s_needs_install: >-
+      {{ k3s_installed.stdout | default('') is not search('(?m)^k3s version ' ~ (k3s_version | regex_escape) ~ ' ') }}
+
+# The script comes from the tag of the pinned version, and it checks the checksum of the binary it
+# downloads. It enables and starts the k3s service.
+- name: Install k3s
+  when: k3s_needs_install
+  block:
+    - name: Create a temporary directory for the installer
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: k3s-install-
+      register: k3s_installer_dir
+
+    - name: Download the install script
+      ansible.builtin.get_url:
+        url: "https://raw.githubusercontent.com/k3s-io/k3s/{{ k3s_version | urlencode }}/install.sh"
+        dest: "{{ k3s_installer_dir.path }}/install.sh"
+        checksum: "{{ k3s_install_script_checksum }}"
+        mode: "0700"
+
+    - name: Run the install script
+      ansible.builtin.command: "sh {{ k3s_installer_dir.path }}/install.sh"
+      environment:
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+      changed_when: true
+
+  always:
+    - name: Remove the temporary directory
+      ansible.builtin.file:
+        path: "{{ k3s_installer_dir.path }}"
+        state: absent
+      when: k3s_installer_dir.path is defined
+
+- name: Enable and start k3s
+  ansible.builtin.systemd_service:
+    name: k3s
+    enabled: true
+    state: started
+
+# k3s reads these files only when it starts. A task instead of a handler, so the wait below sees the
+# restarted service. Not needed after an install, which already starts it with the new files.
+- name: Restart k3s to apply the new configuration
+  ansible.builtin.systemd_service:
+    name: k3s
+    state: restarted
+  when:
+    - not k3s_needs_install
+    - k3s_ca.changed or k3s_config.changed or k3s_registries.changed
+
+# The node is registered some seconds after the service starts, so the command is retried
+- name: Wait for the node to be ready
+  ansible.builtin.command: /usr/local/bin/k3s kubectl wait --for=condition=Ready node --all --timeout=30s
+  register: k3s_node
+  until: k3s_node.rc == 0
+  retries: 10
+  delay: 10
+  changed_when: false

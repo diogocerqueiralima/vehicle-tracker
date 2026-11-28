@@ -1,0 +1,12 @@
+# Rendered by Ansible. Do not edit by hand. Holds the Harbor password.
+mirrors:
+  {{ harbor_url | to_json }}:
+    endpoint:
+      - {{ ('https://' ~ harbor_url) | to_json }}
+configs:
+  {{ harbor_url | to_json }}:
+    auth:
+      username: {{ harbor_username | to_json }}
+      password: {{ harbor_password | to_json }}
+    tls:
+      ca_file: {{ k3s_config_dir }}/homelab-ca.crt

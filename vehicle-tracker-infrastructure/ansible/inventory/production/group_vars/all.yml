@@ -13,6 +13,17 @@ harbor_password: "{{ lookup('env', 'HARBOR_PASSWORD') }}"
 postgres_user: "{{ lookup('env', 'POSTGRES_USER') }}"
 postgres_password: "{{ lookup('env', 'POSTGRES_PASSWORD') }}"
 
+# Homelab Root CA (public). It signs the Harbor certificate.
+homelab_ca_src: "{{ playbook_dir }}/../files/homelab-ca.crt"
+
+# k3s. To upgrade, change the version and the checksum (sha256 of install.sh at that tag), then run
+# site.yml. See the k3s upgrade docs before skipping a Kubernetes minor version.
+k3s_version: v1.37.2+k3s1
+k3s_install_script_checksum: "sha256:ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b"
+k3s_config_dir: /etc/rancher/k3s
+# Default pod and service networks of k3s
+k3s_cluster_cidrs: ["10.42.0.0/16", "10.43.0.0/16"]
+
 # Third-party images are pinned to an exact version, never `latest`
 postgres_image: docker.io/timescale/timescaledb:2.32.1-pg18
 mosquitto_image: docker.io/library/eclipse-mosquitto:2.0.23
@@ -25,7 +36,7 @@ kafka_image: docker.io/apache/kafka:4.4.0
 #   health_path  path of the health endpoint, including the context path
 #   tag          image tag, the 10-character commit SHA set by the backend build
 #   env          environment variables of the service; secrets come from the environment
-app_image_registry: registry.homelab/vehicle-tracker
+app_image_registry: "{{ harbor_url }}/vehicle-tracker"
 # Image tags. Change one here to upgrade or roll back a service. Keep the quotes: YAML reads a tag
 # made only of digits as a number.
 api_gateway_tag: "3bfba73cc2"

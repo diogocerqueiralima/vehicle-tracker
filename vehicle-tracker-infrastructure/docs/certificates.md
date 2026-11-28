@@ -8,7 +8,7 @@ This document describes the certificates used by the infrastructure: where they 
 |---|---|---|
 | VPS certificate (`tracker.crt` and `tracker.key`) | Identifies the server. nginx uses it for HTTPS and `mosquitto` uses it for the TLS listener on port 8883. | On the VPS, in `/etc/tracker/certs` |
 | Identity Service CA (`identity-service.crt`) | CA of the Identity Service, which signs the certificates of the devices. Its private key stays inside the TPM and only the Identity Service can use it to sign. The broker only has the public certificate, to verify the devices. | On the VPS, in `/etc/tracker/certs` |
-| Homelab Root CA (`ca.crt`) | Root CA of the homelab. Podman uses it to trust the homelab when it pulls images. | In the repository (`ansible/roles/podman/files/ca.crt`), installed on the VPS in `/etc/containers/certs.d/<homelab_url>` |
+| Homelab Root CA (`ca.crt`) | Root CA of the homelab. k3s and Podman use it to trust the homelab when they pull images. | In the repository (`ansible/files/homelab-ca.crt`), installed on the VPS in `/etc/rancher/k3s/homelab-ca.crt` (for k3s) and `/etc/containers/certs.d/<homelab_url>` (for Podman) |
 
 The VPS certificate and the Identity Service CA have different roles and must stay separate. The first proves the identity of the server to the clients. The second decides which devices are allowed to connect. If both were the same certificate, anyone with the server key could also sign new devices.
 
