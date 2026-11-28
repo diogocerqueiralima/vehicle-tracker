@@ -11,3 +11,8 @@ The services are described with Podman Compose and deployed with Ansible from Gi
 ## Running the playbooks
 
 The playbooks need `ansible-core` and the collections listed in `ansible/requirements.yml`. Run the commands from the `ansible/` directory, because that is where `ansible.cfg` is read.
+
+```bash
+cd ansible
+ansible-galaxy collection install -r requirements.yml
+```
