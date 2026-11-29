@@ -34,7 +34,7 @@ spec:
         - name: harbor-pull
       containers:
         - name: {{ service.name }}
-          image: "{{ app_image_registry }}/{{ service.name }}:{{ service.tag }}"
+          image: "{{ app_image_registry }}/{{ service.name }}:{{ image_tags[service.name] }}"
           envFrom:
             - secretRef:
                 name: {{ service.name }}-env

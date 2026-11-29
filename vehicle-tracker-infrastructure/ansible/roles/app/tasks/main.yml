@@ -25,11 +25,22 @@
     quiet: true
   loop: "{{ app_services | map(attribute='name') | list }}"
 
+- name: Read the deployed versions
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['get', 'configmap', k8s_versions_configmap, '--ignore-not-found', '--output=jsonpath={.data}'] }}"
+  register: deployed_versions
+  changed_when: "false"
+
+- name: Choose the image tag of each service
+  ansible.builtin.set_fact:
+    image_tags: >-
+      {{ deployed_versions.stdout | default('{}', true) | from_json | combine(new_image_tags | default({})) }}
+
 # CI tags the images with the first 10 characters of the commit SHA. This rejects `latest`.
 - name: Check the image tags are commit tags
   ansible.builtin.assert:
-    that: (app_services | selectattr('name', 'equalto', item) | first).tag is match('^[0-9a-f]{10}$')
-    fail_msg: "The tag of {{ item }} must be a 10-character commit tag (see group_vars/all.yml)."
+    that: image_tags[item] | default('') is match('^[0-9a-f]{10}$')
+    fail_msg: "{{ item }} needs a 10-character commit tag. It was never deployed: run the workflow with rebuild_all."
     quiet: true
   loop: "{{ app_services | map(attribute='name') | list }}"
 
@@ -59,7 +70,7 @@
     argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
     stdin: "{{ lookup('ansible.builtin.template', 'mqtt-tls.yaml.j2') }}"
   register: applied_tls
-  changed_when: applied_tls.stdout is search('(?m) (created|configured)$')
+  changed_when: "applied_tls.stdout is search('(?m) (created|configured)$')"
   no_log: true
 
 - name: Apply the postgres Secret
@@ -67,7 +78,7 @@
     argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
     stdin: "{{ lookup('ansible.builtin.template', 'postgres-secret.yaml.j2') }}"
   register: applied_postgres_secret
-  changed_when: applied_postgres_secret.stdout is search('(?m) (created|configured)$')
+  changed_when: "applied_postgres_secret.stdout is search('(?m) (created|configured)$')"
   no_log: true
 
 - name: Apply the Secrets of the application services
@@ -78,7 +89,7 @@
                 template_vars={'service': app_services | selectattr('name', 'equalto', item) | first}) }}
   loop: "{{ app_services | map(attribute='name') | list }}"
   register: applied_service_secret
-  changed_when: applied_service_secret.stdout is search('(?m) (created|configured)$')
+  changed_when: "applied_service_secret.stdout is search('(?m) (created|configured)$')"
   no_log: true
 
 # Kubernetes changes the version of a Secret when its content changes. The Deployments hold it in an
@@ -88,7 +99,7 @@
     argv: "{{ k8s_kubectl + ['get', 'secret', item, '--output=jsonpath={.metadata.resourceVersion}'] }}"
   loop: "{{ ['mqtt-tls', 'postgres-env'] + (app_services | map(attribute='name') | map('regex_replace', '$', '-env') | list) }}"
   register: secret_version_results
-  changed_when: false
+  changed_when: "false"
 
 - name: Collect the versions of the Secrets
   ansible.builtin.set_fact:
@@ -102,7 +113,7 @@
     stdin: "{{ lookup('ansible.builtin.template', item ~ '.yaml.j2') }}"
   loop: [postgres, kafka, mosquitto, nginx]
   register: applied_infrastructure
-  changed_when: applied_infrastructure.stdout is search('(?m) (created|configured)$')
+  changed_when: "applied_infrastructure.stdout is search('(?m) (created|configured)$')"
 
 - name: Apply the application services
   ansible.builtin.command:
@@ -112,7 +123,7 @@
                 template_vars={'service': app_services | selectattr('name', 'equalto', item) | first}) }}
   loop: "{{ app_services | map(attribute='name') | list }}"
   register: applied_service
-  changed_when: applied_service.stdout is search('(?m) (created|configured)$')
+  changed_when: "applied_service.stdout is search('(?m) (created|configured)$')"
 
 # Fails if a new version does not become ready in time
 - name: Wait for all services to be ready
@@ -120,6 +131,14 @@
     argv: "{{ k8s_kubectl + ['rollout', 'status', 'deployment/' ~ item, '--timeout=300s'] }}"
   loop: "{{ ['postgres', 'kafka', 'mosquitto', 'nginx'] + (app_services | map(attribute='name') | list) }}"
   changed_when: "false"
+
+# Only after the wait above, so a version that does not become ready is not recorded
+- name: Record the deployed versions
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', 'image-versions.yaml.j2') }}"
+  register: applied_versions
+  changed_when: "applied_versions.stdout is search('(?m) (created|configured)$')"
 
 # After the wait above, because the broker must be up
 - name: Create the Kafka topics

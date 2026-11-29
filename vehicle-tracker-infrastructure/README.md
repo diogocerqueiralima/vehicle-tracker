@@ -68,7 +68,7 @@ Run `site.yml` before the first deploy.
 
 ## Deploy secrets
 
-The deploy reads these from the environment. The **Deploy Infrastructure** workflow takes them from GitHub Secrets, together with `WG_CONFIG_FILE` and `VPS_SSH_KEY`.
+The deploy reads these from the environment. The **Backend & Infrastructure Delivery** workflow takes them from GitHub Secrets, together with `WG_CONFIG_FILE` and `VPS_SSH_KEY`.
 
 | Variable | Used by |
 |---|---|
@@ -78,17 +78,23 @@ The deploy reads these from the environment. The **Deploy Infrastructure** workf
 
 ## Image tags
 
-The application services are listed in `app_services`, in `ansible/inventory/production/group_vars/all.yml`. Their images are `registry.homelab/vehicle-tracker/<service>:<tag>`, and each tag is a variable in the same file, such as `api_gateway_tag`.
+The application services are listed in `app_services`, in `ansible/inventory/production/group_vars/all.yml`. Their images are `registry.homelab/vehicle-tracker/<service>:<tag>`, where the tag is the first 10 characters of the commit that built them.
 
-To upgrade or roll back a service, change its tag and merge the change to `main`. The **Deploy Infrastructure** workflow then deploys it.
+The tags are not in the repo. After a deploy succeeds, Ansible records the tag of each service in the `image-versions` ConfigMap. To see the deployed versions, run as `root` on the VPS:
 
-After the images are pushed, the **Backend Build & Push** workflow runs `.github/scripts/update-image-tags.sh`. It opens one pull request, on the `chore/update-image-tags` branch, with the new tag of each service that changed. Merging it deploys those versions. A newer build updates the same pull request.
+```bash
+kubectl get configmap image-versions -n vehicle-tracker -o yaml
+```
 
-A service changed if a file copied into its image is different from the version of the tag on `main`. The script reads those files from the `COPY` lines of the service's `Containerfile`. For other changes, such as a new base image or a change to the build script, update the tag by hand.
+Merging to `main` runs the **Backend & Infrastructure Delivery** workflow. It builds and pushes the images that changed and then deploys, without another step. The other services keep their version. One run happens at a time.
 
-To add a service, add it to `app_services` with a `<service>_tag` variable, for example `asset_service_tag` for `asset-service`. The value must be a quoted tag of an image that exists in Harbor. The script and the workflow do not need changes. Every top-level variable ending in `_tag` is treated as a service tag, so do not use that suffix for anything else.
+A service changed if a file copied into its image is different from its deployed version. So after a failed or cancelled run, the next run builds it again. A service that is not in `app_services` is compared with the commit before the push. `.github/scripts/changed-images.sh` reads those files from the `COPY` lines of the service's `Containerfile`.
 
-The workflow opens the pull request with the built-in `GITHUB_TOKEN`, so:
+A manual run of the workflow, on `main`, has two options. With neither, it applies `main` again and builds only what changed.
 
-- In **Settings → Actions → General → Workflow permissions**, enable **Allow GitHub Actions to create and approve pull requests**.
-- On the tag pull request, select **Approve workflows to run** in the merge box. The required checks do not run until then.
+- `rebuild_all`: builds and pushes every image, for example after a new version of a base image behind the same name.
+- `rollback`: deploys an older image without building, e.g. `api-gateway=0123456789`. **Also revert the code on `main`:** otherwise the next run sees that the code differs from that version and deploys it again.
+
+Do not re-run an old workflow run: it deploys the code of its commit.
+
+To add a service, add it to `app_services` and to the list in the workflow, if it is not there. Its first run builds and deploys it.
