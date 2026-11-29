@@ -1,0 +1,76 @@
+{% set nginx_main = lookup('ansible.builtin.file', 'nginx/nginx.conf') %}
+{% set nginx_includes = {
+     'mqtt.conf': lookup('ansible.builtin.file', 'nginx/mqtt/mqtt.conf'),
+     'healthcheck.conf': lookup('ansible.builtin.file', 'nginx/healthcheck/healthcheck.conf') } %}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx
+data: {{ nginx_includes | combine({'nginx.conf': nginx_main}) | to_json }}
+---
+# The only Service reachable from outside: ServiceLB publishes its ports on the host
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx
+spec:
+  type: LoadBalancer
+  selector:
+    app: nginx
+  ports:
+    - port: 8883
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nginx
+  template:
+    metadata:
+      labels:
+        app: nginx
+      annotations:
+        checksum/config: "{{ [nginx_main, nginx_includes] | to_json(sort_keys=true) | hash('sha1') }}"
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: nginx
+          image: {{ nginx_image }}
+          ports:
+            - containerPort: 8883
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+              readOnly: true
+            # Replaces the whole directory, which removes the default site of the image
+            - name: includes
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+          readinessProbe: &nginx_probe
+            exec:
+              command: [curl, --fail, --silent, "http://127.0.0.1:8080/health"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe: *nginx_probe
+      volumes:
+        - name: config
+          configMap:
+            name: nginx
+            items:
+              - key: nginx.conf
+                path: nginx.conf
+        - name: includes
+          configMap:
+            name: nginx
+            items:
+              - key: mqtt.conf
+                path: mqtt.conf
+              - key: healthcheck.conf
+                path: healthcheck.conf

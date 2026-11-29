@@ -1,0 +1,9 @@
+# The image tag of each service in the last deploy that succeeded. The next deploy keeps these versions.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ k8s_versions_configmap }}
+data:
+{% for service in app_services %}
+  {{ service.name }}: "{{ image_tags[service.name] }}"
+{% endfor %}

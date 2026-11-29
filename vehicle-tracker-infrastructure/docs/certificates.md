@@ -8,7 +8,7 @@ This document describes the certificates used by the infrastructure: where they 
 |---|---|---|
 | VPS certificate (`tracker.crt` and `tracker.key`) | Identifies the server. nginx uses it for HTTPS and `mosquitto` uses it for the TLS listener on port 8883. | On the VPS, in `/etc/tracker/certs` |
 | Identity Service CA (`identity-service.crt`) | CA of the Identity Service, which signs the certificates of the devices. Its private key stays inside the TPM and only the Identity Service can use it to sign. The broker only has the public certificate, to verify the devices. | On the VPS, in `/etc/tracker/certs` |
-| Homelab Root CA (`ca.crt`) | Root CA of the homelab. Podman uses it to trust the homelab when it pulls images. | In the repository (`ansible/roles/podman/files/ca.crt`), installed on the VPS in `/etc/containers/certs.d/<homelab_url>` |
+| Homelab Root CA (`ca.crt`) | Root CA of the homelab. k3s and Podman use it to trust the homelab when they pull images. | In the repository (`ansible/files/homelab-ca.crt`), installed on the VPS in `/etc/rancher/k3s/homelab-ca.crt` (for k3s) and `/etc/containers/certs.d/<homelab_url>` (for Podman) |
 
 The VPS certificate and the Identity Service CA have different roles and must stay separate. The first proves the identity of the server to the clients. The second decides which devices are allowed to connect. If both were the same certificate, anyone with the server key could also sign new devices.
 
@@ -31,16 +31,13 @@ tls_key_file: tracker.key
 identity_ca_cert_file: identity-service.crt
 ```
 
-Two places use them:
+The **`common` role** (runs in `playbooks/site.yml`, as root) sets the group `deploy` and mode `0640` on the certificate and the key. It fails if the files do not exist.
 
-- **`common` role** (runs in `playbooks/site.yml`, as root): sets the group `deploy` and mode `0640` on the certificate and the key. It fails if the files do not exist.
-- **`app` role** (runs in `playbooks/deploy.yml`, as the `deploy` user): checks that the three files exist (certificate, key and Identity Service CA), then mounts them read-only into the `mosquitto` container.
-
-Run `site.yml` once after placing or replacing the files, because only that playbook has root access. The `deploy.yml` playbook cannot change their permissions.
+The **`app` role** (runs in `playbooks/deploy.yml`, as `deploy`) reads the three files and copies them into the `mqtt-tls` Secret, which `mosquitto` mounts at the paths below with mode `0440`. It runs as uid and gid `1883`, and the group lets it read the key. This means the key is also stored in the cluster, where Secrets are encrypted at rest. After replacing a file, run `site.yml` and then deploy, which restarts `mosquitto`.
 
 ## How the broker uses them
 
-Inside the `mosquitto` container the files are always mounted at the same paths, whatever their names are on the host:
+`mosquitto.conf` expects the files at these paths:
 
 ```
 /mosquitto/certs/tracker.crt
@@ -56,7 +53,7 @@ Inside the `mosquitto` container the files are always mounted at the same paths,
 - `use_identity_as_username true`: the CN of the device certificate becomes the MQTT username, so no password file is needed.
 - `allow_anonymous false`: connections without an identity are refused.
 
-Mosquitto reads them at startup. The `mosquitto` container runs with `userns_mode: keep-id` and as the uid of the `deploy` user, so the process has the same identity inside and outside the container and does not drop to an unprivileged subuid. This is why the `deploy` user must be able to read the key (`0640`, group `deploy`), and why the Mosquitto config and ACL can be private to the `deploy` user (`0600`). The Identity Service CA is public, so it is exported by the `tpm` role with mode `0644`.
+Mosquitto reads them at startup. The user that runs Mosquitto must be able to read the key. The Identity Service CA is public, so it is exported by the `tpm` role with mode `0644`.
 
 ## Homelab Root CA
 

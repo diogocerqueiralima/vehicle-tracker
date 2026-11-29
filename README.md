@@ -79,4 +79,4 @@ In each project's `docs` folder you can find more detailed documentation about t
 - Alerts for unauthorized movements
 
 ## Getting Started
-See `vehicle-tracker-infrastructure/docs/overview.md` for instructions on setting up the system locally or on the cloud.
+See [`vehicle-tracker-infrastructure/README.md`](vehicle-tracker-infrastructure/README.md) for instructions on setting up the system locally or on the cloud.

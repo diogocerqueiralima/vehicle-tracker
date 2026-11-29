@@ -1,0 +1,20 @@
+---
+# Installed by site.yml, because it needs cluster-wide permissions that the deploy user does not have
+- name: Allow the VPN to reach Headlamp
+  community.general.ufw:
+    rule: allow
+    port: "{{ headlamp_port }}"
+    proto: tcp
+    from_ip: "{{ vpn_cidr }}"
+
+- name: Install Headlamp
+  ansible.builtin.command:
+    argv: [kubectl, apply, -f, "-"]
+    stdin: "{{ lookup('ansible.builtin.template', 'headlamp.yaml.j2') }}"
+  register: headlamp_applied
+  changed_when: "headlamp_applied.stdout is search('(?m) (created|configured)$')"
+
+- name: Wait for Headlamp to be ready
+  ansible.builtin.command:
+    argv: [kubectl, rollout, status, deployment/headlamp, --namespace=headlamp, --timeout=180s]
+  changed_when: "false"

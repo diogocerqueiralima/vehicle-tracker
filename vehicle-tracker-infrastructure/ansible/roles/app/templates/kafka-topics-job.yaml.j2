@@ -1,0 +1,36 @@
+# Creates the topics of `kafka_topics` that do not exist yet. A finished Job cannot run again, so
+# each deploy creates a new one with a generated name.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: kafka-topics-
+spec:
+  # Kubernetes removes the finished Job and its pod, because the deploy account cannot delete them
+  ttlSecondsAfterFinished: 3600
+  activeDeadlineSeconds: 240
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: kafka-topics
+          image: {{ kafka_image }}
+          # The topics are arguments (name, partitions, name, ...), so they are never run as shell code.
+          # Existing topics are left unchanged, so editing `partitions` does not alter them.
+          command:
+            - bash
+            - -c
+            - |
+              set -euo pipefail
+              while [ "$#" -gt 0 ]; do
+                /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+                  --topic "$1" --partitions "$2" --replication-factor 1   # single broker
+                shift 2
+              done
+            - kafka-topics   # $0 of the script
+{% for topic in kafka_topics %}
+            - {{ topic.name | string | to_json }}
+            - {{ topic.partitions | string | to_json }}
+{% endfor %}

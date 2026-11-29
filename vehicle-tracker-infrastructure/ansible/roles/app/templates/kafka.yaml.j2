@@ -1,0 +1,108 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kafka-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 50Gi   # k3s local-path volumes do not enforce this limit
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka   # the name in KAFKA_ADVERTISED_LISTENERS
+spec:
+  # The readiness probe connects through the advertised name, so it must resolve before the pod is ready
+  publishNotReadyAddresses: true
+  selector:
+    app: kafka
+  ports:
+    - port: 9092
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # two brokers cannot use the same data
+  selector:
+    matchLabels:
+      app: kafka
+  template:
+    metadata:
+      labels:
+        app: kafka
+    spec:
+      # Without this, Kubernetes sets variables such as KAFKA_PORT for the Service, which Kafka reads as settings
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000   # group of the user in the image
+      containers:
+        - name: kafka
+          image: {{ kafka_image }}
+          env:
+            # Single node in KRaft mode: it is both the broker and the controller
+            - name: KAFKA_NODE_ID
+              value: "1"
+            - name: KAFKA_PROCESS_ROLES
+              value: broker,controller
+            # Not a secret. DO NOT CHANGE IT once the data volume is formatted: the broker would fail to
+            # start with a cluster ID mismatch against the existing meta.properties.
+            - name: CLUSTER_ID
+              value: S8nQhhZTSiWoIeHvcS6Kqw
+            - name: KAFKA_LISTENERS
+              value: "PLAINTEXT://:9092,CONTROLLER://localhost:9093"
+            - name: KAFKA_ADVERTISED_LISTENERS
+              value: "PLAINTEXT://kafka:9092"   # the name of the Service
+            - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+              value: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT"
+            - name: KAFKA_INTER_BROKER_LISTENER_NAME
+              value: PLAINTEXT
+            - name: KAFKA_CONTROLLER_LISTENER_NAMES
+              value: CONTROLLER
+            - name: KAFKA_CONTROLLER_QUORUM_VOTERS
+              value: "1@localhost:9093"
+            # The default data directory is in /tmp. This one is on the volume.
+            - name: KAFKA_LOG_DIRS
+              value: /var/lib/kafka/data
+            # Internal topics default to 3 replicas, which a single broker cannot provide
+            - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+              value: "1"
+            - name: KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR
+              value: "1"
+            # Topics are declared in `kafka_topics`, so a typo in a topic name does not create a new one
+            - name: KAFKA_AUTO_CREATE_TOPICS_ENABLE
+              value: "false"
+          ports:
+            - containerPort: 9092
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/kafka/data
+          startupProbe: &kafka_probe
+            exec:
+              command: [sh, -c, "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null"]
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            <<: *kafka_probe
+            periodSeconds: 30
+            failureThreshold: 3
+          livenessProbe:
+            <<: *kafka_probe
+            periodSeconds: 30
+            failureThreshold: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: kafka-data

@@ -10,9 +10,9 @@
       (hostname without https://, e.g. registry.homelab).
     quiet: true
 
-- name: Install Podman and compose provider
+- name: Install Podman
   ansible.builtin.apt:
-    name: [podman, podman-compose]
+    name: podman
     state: present
 
 - name: Create Harbor CA directory
@@ -23,7 +23,7 @@
 
 - name: Install Harbor CA
   ansible.builtin.copy:
-    src: "ca.crt"
+    src: "{{ homelab_ca_src }}"
     dest: "/etc/containers/certs.d/{{ harbor_url }}/ca.crt"
     mode: "0644"
 

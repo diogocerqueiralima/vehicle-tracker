@@ -1,6 +1,12 @@
 ---
-# Runs as the deploy user (rootless Podman): no become.
-- name: Check the secrets are set
+# Runs as the deploy user (no root), with the limited kubeconfig that the k3s role created.
+- name: Check the Harbor host is set
+  ansible.builtin.assert:
+    that: harbor_url | length > 0
+    fail_msg: HARBOR_URL must be set in the environment. It is part of the image names.
+    quiet: true
+
+- name: Check the postgres secrets are set
   ansible.builtin.assert:
     that:
       - postgres_user | length > 0
@@ -8,7 +14,7 @@
     fail_msg: POSTGRES_USER and POSTGRES_PASSWORD must be set in the environment.
     quiet: true
 
-# An empty value in an env file would only show up later, as a container that never becomes healthy.
+# An empty value would only show up later, as a pod that never becomes ready.
 # Loops over the names: a failed assert prints the loop item, and the whole entry would print its secrets.
 - name: Check the application service variables are set
   ansible.builtin.assert:
@@ -19,153 +25,122 @@
     quiet: true
   loop: "{{ app_services | map(attribute='name') | list }}"
 
-- name: Create app directories
-  ansible.builtin.file:
-    path: "{{ app_dir }}/{{ item }}"
-    state: directory
-    mode: "0700"
-  loop: ["", env, mosquitto, nginx]
+- name: Read the deployed versions
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['get', 'configmap', k8s_versions_configmap, '--ignore-not-found', '--output=jsonpath={.data}'] }}"
+  register: deployed_versions
+  changed_when: "false"
 
-- name: Render the postgres env file
-  ansible.builtin.template:
-    src: postgres.env.j2
-    dest: "{{ app_dir }}/env/postgres.env"
-    mode: "0600"
-  no_log: true
-
-- name: Render the application service env files
-  ansible.builtin.template:
-    src: service.env.j2
-    dest: "{{ app_dir }}/env/{{ item.name }}.env"
-    mode: "0600"
-  loop: "{{ app_services }}"
-  loop_control:
-    label: "{{ item.name }}"
-  no_log: true
+- name: Choose the image tag of each service
+  ansible.builtin.set_fact:
+    image_tags: >-
+      {{ deployed_versions.stdout | default('{}', true) | from_json | combine(new_image_tags | default({})) }}
 
 # CI tags the images with the first 10 characters of the commit SHA. This rejects `latest`.
-# Loops over the names, for the same reason as the check above.
 - name: Check the image tags are commit tags
   ansible.builtin.assert:
-    that: (app_services | selectattr('name', 'equalto', item) | first).tag is match('^[0-9a-f]{10}$')
-    fail_msg: "The tag of {{ item }} must be a 10-character commit tag (see group_vars/all.yml)."
+    that: image_tags[item] | default('') is match('^[0-9a-f]{10}$')
+    fail_msg: "{{ item }} needs a 10-character commit tag. It was never deployed: run the workflow with rebuild_all."
     quiet: true
   loop: "{{ app_services | map(attribute='name') | list }}"
 
-- name: Copy the kafka env file
-  ansible.builtin.copy:
-    src: kafka/kafka.env
-    dest: "{{ app_dir }}/env/kafka.env"
-    mode: "0600"
-
-- name: Check the TLS certificate, key and Identity Service CA exist
-  ansible.builtin.stat:
-    path: "{{ tls_cert_dir }}/{{ item }}"
+- name: Read the TLS certificate, key and Identity Service CA
+  ansible.builtin.slurp:
+    src: "{{ tls_cert_dir }}/{{ item.file }}"
+  loop:
+    - { key: tracker.crt, file: "{{ tls_cert_file }}" }
+    - { key: tracker.key, file: "{{ tls_key_file }}" }
+    - { key: identity-service.crt, file: "{{ identity_ca_cert_file }}" }
   register: tls_files
-  failed_when: not tls_files.stat.exists
-  loop: "{{ [tls_cert_file, tls_key_file, identity_ca_cert_file] }}"
+  no_log: true
 
-# Mode 0600: the mosquitto container runs as the deploy user (userns_mode: keep-id in compose.yml).
-- name: Copy the mosquitto config and ACL
-  ansible.builtin.copy:
-    src: "mqtt/{{ item }}"
-    dest: "{{ app_dir }}/mosquitto/{{ item }}"
-    mode: "0600"
-  loop: [mosquitto.conf, mosquitto.acl]
+# slurp returns base64, which is what a Secret holds
+- name: Collect the TLS files
+  ansible.builtin.set_fact:
+    mqtt_tls: "{{ mqtt_tls | default({}) | combine({item.item.key: item.content}) }}"
+  loop: "{{ tls_files.results }}"
+  no_log: true
 
-- name: Copy the main nginx config
-  ansible.builtin.copy:
-    src: nginx/nginx.conf
-    dest: "{{ app_dir }}/nginx/nginx.conf"
-    mode: "0600"
-  register: nginx_main_config
-
-- name: Copy the nginx MQTT config
-  ansible.builtin.copy:
-    src: nginx/mqtt/mqtt.conf
-    dest: "{{ app_dir }}/nginx/mqtt.conf"
-    mode: "0600"
-  register: nginx_mqtt_config
-
-- name: Copy the nginx healthcheck config
-  ansible.builtin.copy:
-    src: nginx/healthcheck/healthcheck.conf
-    dest: "{{ app_dir }}/nginx/healthcheck.conf"
-    mode: "0600"
-  register: nginx_healthcheck_config
-
-- name: Render compose.yml
-  ansible.builtin.template:
-    src: compose.yml.j2
-    dest: "{{ app_dir }}/compose.yml"
-    mode: "0600"
-  register: compose_file
-
-# `podman compose` delegates to an external provider. Without this it can pick Docker's compose
-# plugin, which needs a Docker API socket that rootless Podman does not provide.
-- name: Pull the images
-  ansible.builtin.command: podman compose -f compose.yml pull
-  args:
-    chdir: "{{ app_dir }}"
-  environment:
-    PODMAN_COMPOSE_PROVIDER: podman-compose
-  changed_when: false
-
-- name: Start the services
-  ansible.builtin.command: podman compose -f compose.yml up -d
-  args:
-    chdir: "{{ app_dir }}"
-  environment:
-    PODMAN_COMPOSE_PROVIDER: podman-compose
-  changed_when: false
-
-# Fails if a container does not exist. `timeout` stops the wait if one never becomes healthy.
-# The names come from the compose template, so a new service is checked automatically.
-# Every service must define `container_name` and a healthcheck.
-- name: Wait for all services to be healthy
+# The manifests go through stdin, so the deploy creates no manifest or env files on the host. With
+# `pipelining` (ansible.cfg), Ansible does not copy the module and its stdin to a temporary file either.
+# The Secrets are applied on their own, with `no_log`, which also hides errors. The other manifests
+# hold no secret values, so their errors are shown. Keep it that way.
+- name: Apply the TLS Secret
   ansible.builtin.command:
-    argv: >-
-      {{ ['timeout', '120', 'podman', 'wait', '--condition=healthy']
-         + ((lookup('ansible.builtin.template', 'compose.yml.j2') | from_yaml).services.values()
-            | map(attribute='container_name') | list) }}
-  changed_when: false
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', 'mqtt-tls.yaml.j2') }}"
+  register: applied_tls
+  changed_when: "applied_tls.stdout is search('(?m) (created|configured)$')"
+  no_log: true
 
-# Runs after the wait above, because the broker must be up. Existing topics are left unchanged,
-# so editing `partitions` here does not alter a topic that already exists.
+- name: Apply the postgres Secret
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', 'postgres-secret.yaml.j2') }}"
+  register: applied_postgres_secret
+  changed_when: "applied_postgres_secret.stdout is search('(?m) (created|configured)$')"
+  no_log: true
+
+- name: Apply the Secrets of the application services
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: >-
+      {{ lookup('ansible.builtin.template', 'app-secret.yaml.j2',
+                template_vars={'service': app_services | selectattr('name', 'equalto', item) | first}) }}
+  loop: "{{ app_services | map(attribute='name') | list }}"
+  register: applied_service_secret
+  changed_when: "applied_service_secret.stdout is search('(?m) (created|configured)$')"
+  no_log: true
+
+# Kubernetes changes the version of a Secret when its content changes. The Deployments hold it in an
+# annotation, so their pods restart. Only the version is read, not the content.
+- name: Read the versions of the Secrets
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['get', 'secret', item, '--output=jsonpath={.metadata.resourceVersion}'] }}"
+  loop: "{{ ['mqtt-tls', 'postgres-env'] + (app_services | map(attribute='name') | map('regex_replace', '$', '-env') | list) }}"
+  register: secret_version_results
+  changed_when: "false"
+
+- name: Collect the versions of the Secrets
+  ansible.builtin.set_fact:
+    secret_versions: >-
+      {{ dict(secret_version_results.results | map(attribute='item')
+              | zip(secret_version_results.results | map(attribute='stdout'))) }}
+
+- name: Apply the infrastructure services
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', item ~ '.yaml.j2') }}"
+  loop: [postgres, kafka, mosquitto, nginx]
+  register: applied_infrastructure
+  changed_when: "applied_infrastructure.stdout is search('(?m) (created|configured)$')"
+
+- name: Apply the application services
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: >-
+      {{ lookup('ansible.builtin.template', 'app-service.yaml.j2',
+                template_vars={'service': app_services | selectattr('name', 'equalto', item) | first}) }}
+  loop: "{{ app_services | map(attribute='name') | list }}"
+  register: applied_service
+  changed_when: "applied_service.stdout is search('(?m) (created|configured)$')"
+
+# Fails if a new version does not become ready in time
+- name: Wait for all services to be ready
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['rollout', 'status', 'deployment/' ~ item, '--timeout=300s'] }}"
+  loop: "{{ ['postgres', 'kafka', 'mosquitto', 'nginx'] + (app_services | map(attribute='name') | list) }}"
+  changed_when: "false"
+
+# Only after the wait above, so a version that does not become ready is not recorded
+- name: Record the deployed versions
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', 'image-versions.yaml.j2') }}"
+  register: applied_versions
+  changed_when: "applied_versions.stdout is search('(?m) (created|configured)$')"
+
+# After the wait above, because the broker must be up
 - name: Create the Kafka topics
-  ansible.builtin.command:
-    argv:
-      - podman
-      - exec
-      - app_kafka
-      - /opt/kafka/bin/kafka-topics.sh
-      - --bootstrap-server
-      - localhost:9092
-      - --create
-      - --if-not-exists
-      - --topic
-      - "{{ item.name }}"
-      - --partitions
-      - "{{ item.partitions }}"
-      - --replication-factor
-      - "1" # single broker
-  loop: "{{ kafka_topics }}"
-  register: kafka_topic
-  # noinspection YAMLIncompatibleTypes
-  changed_when: "'Created topic' in kafka_topic.stdout"
-
-# A config change does not recreate the container. A reload is not enough either: Ansible replaces the
-# file, and a single-file bind mount keeps pointing to the old one until the container restarts.
-- name: Restart nginx
-  ansible.builtin.command: podman restart app_nginx
-  when: nginx_main_config.changed or nginx_mqtt_config.changed or nginx_healthcheck_config.changed
-  changed_when: true
-
-# nginx resolves the upstream names only when it loads the config. A reload picks up the new address
-# of a recreated container and keeps the open connections on the old workers until they close.
-# Skipped after a restart, which already resolves the names again. It does not depend on compose.yml
-# changing: a deploy that failed earlier may have left nginx with an old address.
-- name: Reload nginx
-  ansible.builtin.command: podman exec app_nginx nginx -s reload
-  when: not (nginx_main_config.changed or nginx_mqtt_config.changed or nginx_healthcheck_config.changed)
-  changed_when: false
+  ansible.builtin.include_tasks: kafka-topics.yml
+  when: kafka_topics | length > 0

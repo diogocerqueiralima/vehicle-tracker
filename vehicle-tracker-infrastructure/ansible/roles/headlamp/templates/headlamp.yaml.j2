@@ -1,0 +1,100 @@
+# Headlamp, a web UI for the cluster. Applied by Ansible as the cluster administrator.
+# Published on port {{ headlamp_port }}, only for the VPN clients (see README.md).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: headlamp
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+# The identity of the pod. It has no permissions: Headlamp calls the API with the token of whoever
+# signs in. Its token is mounted because the in-cluster mode needs it to find the API.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: headlamp
+  namespace: headlamp
+---
+# The account to sign in with. It is a cluster administrator.
+# WARNING: a token of this account gives full control of the cluster. It can read every Secret, delete
+# the data and run privileged pods in a new namespace, which means control of the host.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: headlamp-admin
+  namespace: headlamp
+---
+# `cluster-admin` is built into Kubernetes: every action on every resource
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: headlamp-admin
+subjects:
+  - kind: ServiceAccount
+    name: headlamp-admin
+    namespace: headlamp
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: headlamp
+  namespace: headlamp
+spec:
+  # ServiceLB publishes the port on the host
+  type: LoadBalancer
+  # Only these addresses can connect. The role also allows them in ufw.
+  loadBalancerSourceRanges: [{{ vpn_cidr }}]
+  selector:
+    app: headlamp
+  ports:
+    - port: {{ headlamp_port }}
+      targetPort: 4466
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: headlamp
+  namespace: headlamp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: headlamp
+  template:
+    metadata:
+      labels:
+        app: headlamp
+    spec:
+      serviceAccountName: headlamp
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # The headlamp user of the image. Kubernetes needs the number to check it is not root.
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: headlamp
+          image: {{ headlamp_image }}
+          args: [-in-cluster, -plugins-dir=/headlamp/plugins]
+          ports:
+            - containerPort: 4466
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          readinessProbe: &headlamp_probe
+            httpGet:
+              path: /
+              port: 4466
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            <<: *headlamp_probe
+            initialDelaySeconds: 15
+            failureThreshold: 5

@@ -1,0 +1,11 @@
+# Rendered by Ansible. Do not edit by hand.
+# Only the homelab CA, to trust the Harbor certificate. The credentials are not here: containerd did
+# not use them from this file. The pods of the app get them from the `harbor-pull` Secret.
+mirrors:
+  {{ harbor_url | to_json }}:
+    endpoint:
+      - {{ ('https://' ~ harbor_url) | to_json }}
+configs:
+  {{ harbor_url | to_json }}:
+    tls:
+      ca_file: {{ k3s_config_dir }}/homelab-ca.crt

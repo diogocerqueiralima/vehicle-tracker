@@ -1,5 +1,5 @@
 ---
-# Fast deploy: renders the config and updates the services. Runs as the deploy user, no root.
+# Fast deploy: applies the manifests to k3s. Runs as the deploy user, no root.
 - name: Deploy services
   hosts: all
   remote_user: deploy

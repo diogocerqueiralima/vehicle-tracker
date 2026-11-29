@@ -1,0 +1,145 @@
+name: Backend & Infrastructure Delivery
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'vehicle-tracker-backend/**'
+      - 'vehicle-tracker-infrastructure/**'
+      - '.github/workflows/delivery.yml'
+      - '.github/scripts/changed-images.sh'
+  workflow_dispatch:
+    inputs:
+      rebuild_all:
+        description: Build and push every image
+        type: boolean
+        default: false
+      rollback:
+        description: 'Deploy an older image, without building. Format: api-gateway=0123456789'
+        type: string
+        required: false
+
+# One run at a time: each one compares with the versions that the run before it deployed
+concurrency:
+  group: delivery
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Builds and pushes the images that changed, and then deploys. A failed step stops the run.
+  deliver:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      ANSIBLE_PRIVATE_KEY_FILE: ~/.ssh/deploy_key
+      ANSIBLE_HOST_KEY_CHECKING: 'False'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the images are compared with older commits
+
+      - name: Set up WireGuard Connection
+        env:
+          WG_CONFIG_FILE: ${{ secrets.WG_CONFIG_FILE }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wireguard-tools resolvconf
+          sudo install -d -m 700 /etc/wireguard
+          printf '%s\n' "$WG_CONFIG_FILE" | sudo tee /etc/wireguard/wg0.conf > /dev/null
+          sudo chmod 600 /etc/wireguard/wg0.conf
+          sudo wg-quick up wg0
+
+      - name: Load the SSH key
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+      - name: Install Ansible
+        working-directory: vehicle-tracker-infrastructure/ansible
+        run: |
+          python3 -m pip install --quiet ansible-core
+          ansible-galaxy collection install -r requirements.yml
+
+      - name: Read the deployed versions
+        if: inputs.rollback == ''
+        working-directory: vehicle-tracker-infrastructure/ansible
+        run: ansible-playbook playbooks/read-versions.yml -e "versions_file=$RUNNER_TEMP/deployed-versions"
+
+      - name: Find the images that changed
+        id: images
+        if: inputs.rollback == ''
+        env:
+          DEPLOYED_FILE: ${{ runner.temp }}/deployed-versions
+          BEFORE_SHA: ${{ github.event.before }}
+          REBUILD_ALL: ${{ inputs.rebuild_all }}
+        run: |
+          services=$(bash .github/scripts/changed-images.sh ingestion-service asset-service api-gateway identity-service)
+          echo "Images to build: ${services:-none}"
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+
+      - name: Trust Harbor CA in Podman
+        if: steps.images.outputs.services != ''
+        env:
+          HARBOR_CA_CRT: ${{ secrets.HARBOR_CA_CRT }}
+          HARBOR_URL: ${{ secrets.HARBOR_URL }}
+        run: |
+          sudo mkdir -p "/etc/containers/certs.d/$HARBOR_URL"
+          printf '%s' "$HARBOR_CA_CRT" | sudo tee "/etc/containers/certs.d/$HARBOR_URL/ca.crt" > /dev/null
+
+      - name: Login to registry
+        if: steps.images.outputs.services != ''
+        env:
+          HARBOR_URL: ${{ secrets.HARBOR_URL }}
+          HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
+          HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
+        run: printf '%s' "$HARBOR_PASSWORD" | podman login "$HARBOR_URL" -u "$HARBOR_USERNAME" --password-stdin
+
+      - name: Build & push the changed images
+        if: steps.images.outputs.services != ''
+        env:
+          SERVICES: ${{ steps.images.outputs.services }}
+        run: |
+          for service in $SERVICES; do
+            (cd "vehicle-tracker-backend/$service/container" && ./buildAndPushContainer.sh)
+          done
+
+      # The services without a new tag keep their deployed version
+      - name: Deploy with Ansible
+        working-directory: vehicle-tracker-infrastructure/ansible
+        env:
+          SERVICES: ${{ steps.images.outputs.services }}
+          ROLLBACK: ${{ inputs.rollback }}
+          HARBOR_URL: ${{ secrets.HARBOR_URL }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          KEYCLOAK_ISSUER_URI: ${{ secrets.KEYCLOAK_ISSUER_URI }}
+        run: |
+          if [ -n "$ROLLBACK" ]; then
+            if ! [[ "$ROLLBACK" =~ ^[a-z0-9-]+=[0-9a-f]{10}$ ]]; then
+              echo "rollback must look like api-gateway=0123456789" >&2
+              exit 1
+            fi
+            # A mistyped name would otherwise be ignored
+            if ! grep -qx "  - name: ${ROLLBACK%=*}" inventory/production/group_vars/all.yml; then
+              echo "${ROLLBACK%=*} is not a service in app_services" >&2
+              exit 1
+            fi
+            new_tags=$(jq -nc --arg service "${ROLLBACK%=*}" --arg tag "${ROLLBACK#*=}" '{($service): $tag}')
+          else
+            new_tags=$(jq -nc --arg services "$SERVICES" --arg tag "${GITHUB_SHA:0:10}" \
+              '[$services | split(" ")[] | select(. != "") | {(.): $tag}] | add // {}')
+          fi
+          ansible-playbook playbooks/deploy.yml -e "{\"new_image_tags\": $new_tags}"
+
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
+
+      - name: Tear down WireGuard
+        if: always()
+        run: sudo wg-quick down wg0 || true

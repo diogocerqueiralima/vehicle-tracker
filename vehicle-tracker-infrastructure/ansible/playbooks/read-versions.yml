@@ -1,0 +1,21 @@
+---
+# Writes the deployed image versions to `versions_file`, on the machine that runs Ansible, with one
+# `service=tag` line per service. Before the first deploy, it only has a comment.
+- name: Read the deployed image versions
+  hosts: all
+  remote_user: deploy
+  gather_facts: false
+  tasks:
+    - name: Read the versions
+      ansible.builtin.command:
+        argv: "{{ k8s_kubectl + ['get', 'configmap', k8s_versions_configmap, '--ignore-not-found', '--output=jsonpath={.data}'] }}"
+      register: versions
+      changed_when: false
+
+    - name: Write the versions file
+      ansible.builtin.copy:
+        # Never empty, which `copy` rejects
+        content: "# Deployed image versions\n{% for item in versions.stdout | default('{}', true) | from_json | dictsort %}{{ item[0] }}={{ item[1] }}\n{% endfor %}"
+        dest: "{{ versions_file }}"
+        mode: "0644"
+      delegate_to: localhost

@@ -3,49 +3,75 @@ deploy_user: deploy
 # Public key (not a secret) that GitHub Actions uses to log in as the deploy user
 deploy_ssh_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICrB8C/is3+ymCJNcPdh8h7iRNqMCvgW76cpZpacvW4R github-actions-deploy"
 firewall_tcp_ports: ["80", "443", "8883"]
+# The WireGuard subnet. Only it can reach SSH and Headlamp.
+vpn_cidr: 10.10.20.0/24
 
 # Secrets come from the environment (GitHub Secrets), never from the repo
 harbor_url: "{{ lookup('env', 'HARBOR_URL') }}"
 harbor_username: "{{ lookup('env', 'HARBOR_USERNAME') }}"
 harbor_password: "{{ lookup('env', 'HARBOR_PASSWORD') }}"
 
-# Where the app role renders the compose file and the env files (on the VPS)
-app_dir: "/home/{{ deploy_user }}/app"
-
 # Postgres superuser
 postgres_user: "{{ lookup('env', 'POSTGRES_USER') }}"
 postgres_password: "{{ lookup('env', 'POSTGRES_PASSWORD') }}"
+
+# Keycloak realm URL. It must match the `iss` claim of the tokens and be reachable from the pods.
+keycloak_issuer_uri: "{{ lookup('env', 'KEYCLOAK_ISSUER_URI') }}"
+
+# Homelab Root CA (public). It signs the Harbor certificate.
+homelab_ca_src: "{{ playbook_dir }}/../files/homelab-ca.crt"
+
+# k3s. To upgrade, change the version and the checksum (sha256 of install.sh at that tag), then run
+# site.yml. See the k3s upgrade docs before skipping a Kubernetes minor version.
+k3s_version: v1.37.2+k3s1
+k3s_install_script_checksum: "sha256:ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b"
+k3s_config_dir: /etc/rancher/k3s
+# Default pod and service networks of k3s
+k3s_cluster_cidrs: ["10.42.0.0/16", "10.43.0.0/16"]
+
+# The namespace of the app in k3s. The deploy user gets credentials that only work inside it,
+# created by the k3s role (site.yml) and used by the app role (deploy.yml).
+k8s_namespace: vehicle-tracker
+k8s_deploy_account: deployer
+k8s_deploy_kubeconfig: "/home/{{ deploy_user }}/.kube/config"
+k8s_kubectl: [kubectl, "--kubeconfig={{ k8s_deploy_kubeconfig }}", "--namespace={{ k8s_namespace }}"]
 
 # Third-party images are pinned to an exact version, never `latest`
 postgres_image: docker.io/timescale/timescaledb:2.32.1-pg18
 mosquitto_image: docker.io/library/eclipse-mosquitto:2.0.23
 nginx_image: docker.io/library/nginx:1.31.10
 kafka_image: docker.io/apache/kafka:4.4.0
+headlamp_image: ghcr.io/headlamp-k8s/headlamp:v0.46.0
+headlamp_port: 4466
 
-# Application services, built by CI and pushed to Harbor. The compose file and the env files are
-# rendered from this list. Each entry has:
-#   name         compose service name, also the image name in Harbor and the env file name
+app_image_registry: "{{ harbor_url }}/vehicle-tracker"
+# The ConfigMap with the image tag of each service in the last deploy that succeeded. The tags are not
+# in the repo: CI passes the new ones in `new_image_tags`, and the other services keep their version.
+k8s_versions_configmap: image-versions
+
+# Application services, built by CI and pushed to Harbor. Each entry has:
+#   name         service name, also the image name in Harbor
 #   port         HTTP port inside the container (not published on the host)
 #   health_path  path of the health endpoint, including the context path
-#   tag          image tag, the 10-character commit SHA set by the backend build
-#   depends_on   compose services that must be healthy before this one starts
-#   env          content of the env file; secrets come from the environment
-app_image_registry: registry.homelab/vehicle-tracker
-# Image tags. Change one here to upgrade or roll back a service. Keep the quotes: YAML reads a tag
-# made only of digits as a number.
-api_gateway_tag: "3bfba73cc2"
+#   resources    Kubernetes requests (reserved for the pod) and limits (the maximum it can use)
+#   env          environment variables of the service; secrets come from the environment
 app_services:
   - name: api-gateway
     port: 8080
     health_path: /actuator/health
-    tag: "{{ api_gateway_tag }}"
-    depends_on: []
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256M
+      limits:
+        cpu: 1000m
+        memory: 1G
     env:
-      KEYCLOAK_ISSUER_URI: "{{ lookup('env', 'KEYCLOAK_ISSUER_URI') }}"
+      KEYCLOAK_ISSUER_URI: "{{ keycloak_issuer_uri }}"
       ASSET_SERVICE_URI: http://asset-service:8080
       IDENTITY_SERVICE_URI: http://identity-service:8080
 
-# Topics created on every deploy, if missing. Empty until the services use Kafka.
+# Kafka topics that the deploy creates, if missing. Empty until the services use Kafka.
 # Each entry needs `name` and `partitions`, for example: { name: my-topic, partitions: 3 }
 kafka_topics: []
 

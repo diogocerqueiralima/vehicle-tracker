@@ -1,0 +1,41 @@
+---
+# `create`, not `apply`: the name is generated
+- name: Create the Kafka topics Job
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['create', '-f', '-', '--output=name'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', 'kafka-topics-job.yaml.j2') }}"
+  register: kafka_topics_job
+  changed_when: false   # whether a topic was created is only known from the logs
+
+# `kubectl wait` can only wait for one condition, so it would sit until the timeout on a failed Job
+- name: Wait for the Kafka topics Job to finish
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['get', kafka_topics_job.stdout, '--output=json'] }}"
+  register: kafka_topics_status
+  until: >-
+    (kafka_topics_status.stdout | from_json).status.conditions | default([])
+    | selectattr('status', 'equalto', 'True')
+    | selectattr('type', 'in', ['Complete', 'Failed']) | list | length > 0
+  retries: 60
+  delay: 5
+  changed_when: false
+
+# The logs are gone if no pod ran, so a failure to read them must not hide the result of the Job
+- name: Read the logs of the Kafka topics Job
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['logs', kafka_topics_job.stdout] }}"
+  register: kafka_topics_logs
+  failed_when: false
+  # noinspection YAMLIncompatibleTypes
+  changed_when: "'Created topic' in kafka_topics_logs.stdout"
+
+- name: Check the Kafka topics Job succeeded
+  ansible.builtin.assert:
+    that: >-
+      (kafka_topics_status.stdout | from_json).status.conditions
+      | selectattr('type', 'equalto', 'Complete') | selectattr('status', 'equalto', 'True') | list | length > 0
+    fail_msg: |-
+      {{ kafka_topics_job.stdout }} failed.
+      {{ kafka_topics_logs.stdout }}
+      {{ kafka_topics_logs.stderr }}
+    quiet: true
