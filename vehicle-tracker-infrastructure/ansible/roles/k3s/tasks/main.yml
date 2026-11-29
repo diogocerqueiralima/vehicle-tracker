@@ -122,3 +122,6 @@
   retries: 10
   delay: 10
   changed_when: false
+
+- name: Give the deploy user limited access to the cluster
+  ansible.builtin.include_tasks: deploy-access.yml

@@ -33,7 +33,7 @@ identity_ca_cert_file: identity-service.crt
 
 The **`common` role** (runs in `playbooks/site.yml`, as root) sets the group `deploy` and mode `0640` on the certificate and the key. It fails if the files do not exist.
 
-How the k3s deploy gives these files to the pods is still to be decided ([#283](https://github.com/diogocerqueiralima/vehicle-tracker/issues/283)).
+The **`app` role** (runs in `playbooks/deploy.yml`, as `deploy`) reads the three files and copies them into the `mqtt-tls` Secret, which `mosquitto` mounts at the paths below with mode `0440`. It runs as uid and gid `1883`, and the group lets it read the key. This means the key is also stored in the cluster, where Secrets are encrypted at rest. After replacing a file, run `site.yml` and then deploy, which restarts `mosquitto`.
 
 ## How the broker uses them
 

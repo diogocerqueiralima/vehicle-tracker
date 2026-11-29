@@ -13,6 +13,9 @@ harbor_password: "{{ lookup('env', 'HARBOR_PASSWORD') }}"
 postgres_user: "{{ lookup('env', 'POSTGRES_USER') }}"
 postgres_password: "{{ lookup('env', 'POSTGRES_PASSWORD') }}"
 
+# Keycloak realm URL. It must match the `iss` claim of the tokens and be reachable from the pods.
+keycloak_issuer_uri: "{{ lookup('env', 'KEYCLOAK_ISSUER_URI') }}"
+
 # Homelab Root CA (public). It signs the Harbor certificate.
 homelab_ca_src: "{{ playbook_dir }}/../files/homelab-ca.crt"
 
@@ -24,11 +27,23 @@ k3s_config_dir: /etc/rancher/k3s
 # Default pod and service networks of k3s
 k3s_cluster_cidrs: ["10.42.0.0/16", "10.43.0.0/16"]
 
+# The namespace of the app in k3s. The deploy user gets credentials that only work inside it,
+# created by the k3s role (site.yml) and used by the app role (deploy.yml).
+k8s_namespace: vehicle-tracker
+k8s_deploy_account: deployer
+k8s_deploy_kubeconfig: "/home/{{ deploy_user }}/.kube/config"
+k8s_kubectl: [kubectl, "--kubeconfig={{ k8s_deploy_kubeconfig }}", "--namespace={{ k8s_namespace }}"]
+
 # Third-party images are pinned to an exact version, never `latest`
 postgres_image: docker.io/timescale/timescaledb:2.32.1-pg18
 mosquitto_image: docker.io/library/eclipse-mosquitto:2.0.23
 nginx_image: docker.io/library/nginx:1.31.10
 kafka_image: docker.io/apache/kafka:4.4.0
+
+app_image_registry: "{{ harbor_url }}/vehicle-tracker"
+# Image tags. Change one here to upgrade or roll back a service. Keep the quotes: YAML reads a tag
+# made only of digits as a number.
+api_gateway_tag: "3bfba73cc2"
 
 # Application services, built by CI and pushed to Harbor. Each entry has:
 #   name         service name, also the image name in Harbor
@@ -36,17 +51,13 @@ kafka_image: docker.io/apache/kafka:4.4.0
 #   health_path  path of the health endpoint, including the context path
 #   tag          image tag, the 10-character commit SHA set by the backend build
 #   env          environment variables of the service; secrets come from the environment
-app_image_registry: "{{ harbor_url }}/vehicle-tracker"
-# Image tags. Change one here to upgrade or roll back a service. Keep the quotes: YAML reads a tag
-# made only of digits as a number.
-api_gateway_tag: "3bfba73cc2"
 app_services:
   - name: api-gateway
     port: 8080
     health_path: /actuator/health
     tag: "{{ api_gateway_tag }}"
     env:
-      KEYCLOAK_ISSUER_URI: "{{ lookup('env', 'KEYCLOAK_ISSUER_URI') }}"
+      KEYCLOAK_ISSUER_URI: "{{ keycloak_issuer_uri }}"
       ASSET_SERVICE_URI: http://asset-service:8080
       IDENTITY_SERVICE_URI: http://identity-service:8080
 

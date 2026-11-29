@@ -3,3 +3,7 @@
 secrets-encryption: true
 # The kubeconfig gives full control of the cluster, so only root can read it
 write-kubeconfig-mode: "0600"
+# nginx is used instead of the bundled Traefik. k3s also uninstalls Traefik if it was installed.
+# ServiceLB stays enabled, so a LoadBalancer Service can publish the nginx ports on the host.
+disable:
+  - traefik

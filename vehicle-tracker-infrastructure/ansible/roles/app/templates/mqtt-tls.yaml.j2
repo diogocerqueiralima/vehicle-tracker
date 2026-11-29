@@ -1,0 +1,7 @@
+# The TLS files of the host, under the names that mosquitto.conf expects
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mqtt-tls
+type: Opaque
+data: {{ mqtt_tls | to_json }}

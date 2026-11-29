@@ -1,0 +1,56 @@
+# One application service from `app_services`. Its Secret is in app-secret.yaml.j2. No secret values
+# here: this is applied without `no_log`.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ service.name }}
+spec:
+  selector:
+    app: {{ service.name }}
+  ports:
+    - port: {{ service.port }}
+---
+# The default rolling update keeps the old pod until the new one is ready
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ service.name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ service.name }}
+  template:
+    metadata:
+      labels:
+        app: {{ service.name }}
+      annotations:
+        # Restarts the pod when the Secret changes. Not a hash of it, which would help to guess its values.
+        secret-version/env: "{{ secret_versions[service.name ~ '-env'] }}"
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: {{ service.name }}
+          image: "{{ app_image_registry }}/{{ service.name }}:{{ service.tag }}"
+          envFrom:
+            - secretRef:
+                name: {{ service.name }}-env
+          ports:
+            - containerPort: {{ service.port }}
+          startupProbe:
+            httpGet: &health
+              path: {{ service.health_path }}
+              port: {{ service.port }}
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: *health
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: *health
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5

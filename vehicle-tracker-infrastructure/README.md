@@ -2,9 +2,7 @@
 
 Documentation for `vehicle-tracker-infrastructure`, the part of the project that deploys the vehicle tracker services to the VPS.
 
-The platform is moving from Podman Compose to k3s ([#283](https://github.com/diogocerqueiralima/vehicle-tracker/issues/283)). The Compose setup was removed and the k3s deploy does not exist yet, so **nothing can be deployed from this repository for now**. `playbooks/deploy.yml` fails on purpose, and the **Deploy Infrastructure** workflow only runs manually.
-
-The deploy will keep using Ansible from GitHub Actions. The VPS runs in a homelab, so the workflow reaches it through a WireGuard tunnel and then connects over SSH.
+The services run on k3s and are deployed with Ansible from GitHub Actions ([#283](https://github.com/diogocerqueiralima/vehicle-tracker/issues/283)). The VPS runs in a homelab, so the workflow reaches it through a WireGuard tunnel and then connects over SSH.
 
 ## Users
 
@@ -32,10 +30,24 @@ The `k3s` role, part of `site.yml`, installs the version in `k3s_version` as a s
 - **Harbor:** `/etc/rancher/k3s/registries.yaml` holds the credentials, from `HARBOR_USERNAME` and `HARBOR_PASSWORD`, and points to the homelab CA. Only `root` can read it.
 - **Secrets:** encryption at rest is enabled. The key is on the same host.
 - **Firewall:** `ufw` stays on and allows the pod and service networks. The Kubernetes API (6443) is not opened.
-- **Access:** only `root` can read the kubeconfig, so the `deploy` user cannot use the cluster yet. Its limited permissions are still to be set up.
-- **Traefik:** the bundled Traefik is enabled until the choice between it and nginx is made. It uses ports 80 and 443. `ufw` may not block the ports that Kubernetes publishes, so check from outside what is reachable.
+- **Access:** only `root` can read the administrator kubeconfig. The role creates the `vehicle-tracker` namespace and gives the `deploy` user its own kubeconfig (`/home/deploy/.kube/config`), which only works in that namespace. It cannot delete resources through the API, but it can still change or destroy the data inside the volumes (by running a new pod on them) and stop the app, so keep backups where it cannot change them. The namespace rejects privileged pods and mounts of host directories. The token does not expire. A person with this kubeconfig can read the Secrets of the namespace, so treat it as full control of the app.
+- **nginx:** the bundled Traefik is disabled, because nginx handles the incoming traffic. ServiceLB stays enabled to publish the nginx ports. `ufw` may not block the ports that Kubernetes publishes, so check from outside what is reachable.
 
 Run it on a test VM before the VPS ([#283](https://github.com/diogocerqueiralima/vehicle-tracker/issues/283)).
+
+## Deploy
+
+`playbooks/deploy.yml` runs the `app` role, which applies the manifests in `ansible/roles/app/templates/` with `kubectl apply`, waits for every Deployment to be ready and, if `kafka_topics` is not empty, runs a Job that creates the missing Kafka topics. The Job is removed an hour after it finishes. It deploys `postgres` (TimescaleDB), `kafka`, `mosquitto`, `nginx` and the services in `app_services`.
+
+- Only nginx is reachable from outside, on port 8883 (MQTT).
+- The configuration files in `ansible/roles/app/files/` become ConfigMaps. Changing one restarts the pods that use it.
+- The TLS files in `/etc/tracker/certs` are copied into the `mqtt-tls` Secret. After replacing them, run `site.yml` and then deploy.
+- Data is kept in the `postgres-data`, `kafka-data` and `mosquitto-data` volumes, under `/var/lib/rancher/k3s/storage`. It is not backed up, and data from the Podman volumes is not moved over.
+- The PostgreSQL user and password only apply when its volume is first initialized. Changing the secrets later does not change them in the database. No database or schema is created for the services yet.
+- A deploy does not remove resources that were taken out of the manifests. Remove them by hand, as `root`.
+- No resource requests or limits are set yet.
+
+Run `site.yml` before the first deploy.
 
 ## Deploy secrets
 
@@ -43,6 +55,7 @@ The deploy reads these from the environment. The **Deploy Infrastructure** workf
 
 | Variable | Used by |
 |---|---|
+| `HARBOR_URL` | The image names, e.g. `registry.homelab` |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD` | `postgres` |
 | `KEYCLOAK_ISSUER_URI` | `api-gateway`: the Keycloak realm URL, which must match the `iss` claim of the tokens and be reachable from the container |
 
@@ -50,9 +63,9 @@ The deploy reads these from the environment. The **Deploy Infrastructure** workf
 
 The application services are listed in `app_services`, in `ansible/inventory/production/group_vars/all.yml`. Their images are `registry.homelab/vehicle-tracker/<service>:<tag>`, and each tag is a variable in the same file, such as `api_gateway_tag`.
 
-The tags will set the versions to upgrade or roll back to once the k3s deploy exists.
+To upgrade or roll back a service, change its tag and merge the change to `main`. The **Deploy Infrastructure** workflow then deploys it.
 
-After the images are pushed, the **Backend Build & Push** workflow runs `.github/scripts/update-image-tags.sh`. It opens one pull request, on the `chore/update-image-tags` branch, with the new tag of each service that changed. Merging it only records those versions for now. A newer build updates the same pull request.
+After the images are pushed, the **Backend Build & Push** workflow runs `.github/scripts/update-image-tags.sh`. It opens one pull request, on the `chore/update-image-tags` branch, with the new tag of each service that changed. Merging it deploys those versions. A newer build updates the same pull request.
 
 A service changed if a file copied into its image is different from the version of the tag on `main`. The script reads those files from the `COPY` lines of the service's `Containerfile`. For other changes, such as a new base image or a change to the build script, update the tag by hand.
 

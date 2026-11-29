@@ -1,0 +1,110 @@
+{% set mosquitto_config = {
+     'mosquitto.conf': lookup('ansible.builtin.file', 'mqtt/mosquitto.conf'),
+     'mosquitto.acl': lookup('ansible.builtin.file', 'mqtt/mosquitto.acl') } %}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mosquitto
+data: {{ mosquitto_config | to_json }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mosquitto-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi   # k3s local-path volumes do not enforce this limit
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mosquitto   # the upstream name in the nginx config
+spec:
+  selector:
+    app: mosquitto
+  ports:
+    - port: 8883
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mosquitto
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # two brokers cannot use the same data
+  selector:
+    matchLabels:
+      app: mosquitto
+  template:
+    metadata:
+      labels:
+        app: mosquitto
+      annotations:
+        checksum/config: "{{ mosquitto_config | to_json(sort_keys=true) | hash('sha1') }}"
+        # Restarts the pod when the TLS files change
+        secret-version/tls: "{{ secret_versions['mqtt-tls'] }}"
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext:
+        # The mosquitto user of the image. The group lets it read the TLS key and write the data.
+        runAsUser: 1883
+        runAsGroup: 1883
+        fsGroup: 1883
+      # Mosquitto wants the ACL owned by its own user and not readable by others, and the files of a
+      # ConfigMap belong to root. This copies them as the mosquitto user, readable only by it.
+      initContainers:
+        - name: copy-config
+          image: {{ mosquitto_image }}
+          command: [sh, -c, "umask 077 && cp /config-source/mosquitto.conf /config-source/mosquitto.acl /mosquitto/config/"]
+          volumeMounts:
+            - name: config-source
+              mountPath: /config-source
+              readOnly: true
+            - name: config
+              mountPath: /mosquitto/config
+      containers:
+        - name: mosquitto
+          image: {{ mosquitto_image }}
+          ports:
+            - containerPort: 8883
+          volumeMounts:
+            - name: config
+              mountPath: /mosquitto/config
+              readOnly: true
+            - name: certs
+              mountPath: /mosquitto/certs
+              readOnly: true
+            - name: data
+              mountPath: /mosquitto/data
+          startupProbe: &mosquitto_probe
+            exec:
+              command: [mosquitto_pub, -h, localhost, -t, healthcheck, -m, ok]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            <<: *mosquitto_probe
+            periodSeconds: 10
+            failureThreshold: 5
+          livenessProbe:
+            <<: *mosquitto_probe
+            periodSeconds: 10
+            failureThreshold: 5
+      volumes:
+        - name: config-source
+          configMap:
+            name: mosquitto
+        # Filled by the init container on every start of the pod
+        - name: config
+          emptyDir: {}
+        - name: certs
+          secret:
+            secretName: mqtt-tls
+            defaultMode: 0440
+        - name: data
+          persistentVolumeClaim:
+            claimName: mosquitto-data

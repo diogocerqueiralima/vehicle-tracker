@@ -1,0 +1,44 @@
+---
+# deploy.yml runs without root, so it cannot use the administrator kubeconfig
+- name: Create the namespace and the permissions of the deploy user
+  ansible.builtin.command:
+    argv: [kubectl, apply, -f, "-"]
+    stdin: "{{ lookup('ansible.builtin.template', 'deploy-access.yaml.j2') }}"
+  register: k8s_access
+  changed_when: "k8s_access.stdout is search('(?m) (created|configured)$')"
+
+# Kubernetes fills in the token some time after the Secret is created
+- name: Read the token of the deploy account
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - secret
+      - "{{ k8s_deploy_account }}-token"
+      - --namespace={{ k8s_namespace }}
+      - --output=json
+  register: k8s_token
+  until: k8s_token.rc == 0 and (k8s_token.stdout | from_json).data.token is defined
+  retries: 10
+  delay: 3
+  changed_when: "false"
+  no_log: true
+
+- name: Create the kubeconfig directory of the deploy user
+  ansible.builtin.file:
+    path: "{{ k8s_deploy_kubeconfig | dirname }}"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0700"
+
+- name: Write the kubeconfig of the deploy user
+  ansible.builtin.template:
+    src: kubeconfig.j2
+    dest: "{{ k8s_deploy_kubeconfig }}"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0600"
+  vars:
+    k8s_token_secret: "{{ (k8s_token.stdout | from_json).data }}"
+  no_log: true

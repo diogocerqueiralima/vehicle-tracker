@@ -49,6 +49,7 @@ jobs:
         env:
           ANSIBLE_PRIVATE_KEY_FILE: ~/.ssh/deploy_key
           ANSIBLE_HOST_KEY_CHECKING: 'False'
+          HARBOR_URL: ${{ secrets.HARBOR_URL }}
           POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           KEYCLOAK_ISSUER_URI: ${{ secrets.KEYCLOAK_ISSUER_URI }}

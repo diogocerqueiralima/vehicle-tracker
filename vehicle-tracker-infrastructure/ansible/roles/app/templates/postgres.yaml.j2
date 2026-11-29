@@ -1,0 +1,77 @@
+# TimescaleDB. Its Secret is in postgres-secret.yaml.j2. No secret values here: this is applied
+# without `no_log`.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 400Gi   # k3s local-path volumes do not enforce this limit
+---
+# Only reachable inside the cluster
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # two servers cannot use the same data
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+      annotations:
+        # Restarts the pod when the Secret changes. Not a hash of it, which would help to guess the password.
+        secret-version/env: "{{ secret_versions['postgres-env'] }}"
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60   # time to shut down cleanly
+      containers:
+        - name: postgres
+          image: {{ postgres_image }}
+          envFrom:
+            - secretRef:
+                name: postgres-env
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql
+          # Over TCP (-h): the temporary server that initializes a new volume only listens on the
+          # Unix socket, so the pod is not reported ready before the real server starts
+          startupProbe: &postgres_probe
+            exec:
+              command: [sh, -c, 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER"']
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            <<: *postgres_probe
+            periodSeconds: 10
+            failureThreshold: 5
+          # More tolerant than readiness: restarting a busy database makes things worse
+          livenessProbe:
+            <<: *postgres_probe
+            periodSeconds: 10
+            failureThreshold: 12
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: postgres-data

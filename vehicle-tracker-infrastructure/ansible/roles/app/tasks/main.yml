@@ -1,0 +1,127 @@
+---
+# Runs as the deploy user (no root), with the limited kubeconfig that the k3s role created.
+- name: Check the Harbor host is set
+  ansible.builtin.assert:
+    that: harbor_url | length > 0
+    fail_msg: HARBOR_URL must be set in the environment. It is part of the image names.
+    quiet: true
+
+- name: Check the postgres secrets are set
+  ansible.builtin.assert:
+    that:
+      - postgres_user | length > 0
+      - postgres_password | length > 0
+    fail_msg: POSTGRES_USER and POSTGRES_PASSWORD must be set in the environment.
+    quiet: true
+
+# An empty value would only show up later, as a pod that never becomes ready.
+# Loops over the names: a failed assert prints the loop item, and the whole entry would print its secrets.
+- name: Check the application service variables are set
+  ansible.builtin.assert:
+    that: >-
+      (app_services | selectattr('name', 'equalto', item) | first).env.values()
+      | map('string') | map('length') | min > 0
+    fail_msg: "A variable of {{ item }} is empty. Set its secrets in the environment (see group_vars/all.yml)."
+    quiet: true
+  loop: "{{ app_services | map(attribute='name') | list }}"
+
+# CI tags the images with the first 10 characters of the commit SHA. This rejects `latest`.
+- name: Check the image tags are commit tags
+  ansible.builtin.assert:
+    that: (app_services | selectattr('name', 'equalto', item) | first).tag is match('^[0-9a-f]{10}$')
+    fail_msg: "The tag of {{ item }} must be a 10-character commit tag (see group_vars/all.yml)."
+    quiet: true
+  loop: "{{ app_services | map(attribute='name') | list }}"
+
+- name: Read the TLS certificate, key and Identity Service CA
+  ansible.builtin.slurp:
+    src: "{{ tls_cert_dir }}/{{ item.file }}"
+  loop:
+    - { key: tracker.crt, file: "{{ tls_cert_file }}" }
+    - { key: tracker.key, file: "{{ tls_key_file }}" }
+    - { key: identity-service.crt, file: "{{ identity_ca_cert_file }}" }
+  register: tls_files
+  no_log: true
+
+# slurp returns base64, which is what a Secret holds
+- name: Collect the TLS files
+  ansible.builtin.set_fact:
+    mqtt_tls: "{{ mqtt_tls | default({}) | combine({item.item.key: item.content}) }}"
+  loop: "{{ tls_files.results }}"
+  no_log: true
+
+# The manifests go through stdin, so the deploy creates no manifest or env files on the host. With
+# `pipelining` (ansible.cfg), Ansible does not copy the module and its stdin to a temporary file either.
+# The Secrets are applied on their own, with `no_log`, which also hides errors. The other manifests
+# hold no secret values, so their errors are shown. Keep it that way.
+- name: Apply the TLS Secret
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', 'mqtt-tls.yaml.j2') }}"
+  register: applied_tls
+  changed_when: applied_tls.stdout is search('(?m) (created|configured)$')
+  no_log: true
+
+- name: Apply the postgres Secret
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', 'postgres-secret.yaml.j2') }}"
+  register: applied_postgres_secret
+  changed_when: applied_postgres_secret.stdout is search('(?m) (created|configured)$')
+  no_log: true
+
+- name: Apply the Secrets of the application services
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: >-
+      {{ lookup('ansible.builtin.template', 'app-secret.yaml.j2',
+                template_vars={'service': app_services | selectattr('name', 'equalto', item) | first}) }}
+  loop: "{{ app_services | map(attribute='name') | list }}"
+  register: applied_service_secret
+  changed_when: applied_service_secret.stdout is search('(?m) (created|configured)$')
+  no_log: true
+
+# Kubernetes changes the version of a Secret when its content changes. The Deployments hold it in an
+# annotation, so their pods restart. Only the version is read, not the content.
+- name: Read the versions of the Secrets
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['get', 'secret', item, '--output=jsonpath={.metadata.resourceVersion}'] }}"
+  loop: "{{ ['mqtt-tls', 'postgres-env'] + (app_services | map(attribute='name') | map('regex_replace', '$', '-env') | list) }}"
+  register: secret_version_results
+  changed_when: false
+
+- name: Collect the versions of the Secrets
+  ansible.builtin.set_fact:
+    secret_versions: >-
+      {{ dict(secret_version_results.results | map(attribute='item')
+              | zip(secret_version_results.results | map(attribute='stdout'))) }}
+
+- name: Apply the infrastructure services
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', item ~ '.yaml.j2') }}"
+  loop: [postgres, kafka, mosquitto, nginx]
+  register: applied_infrastructure
+  changed_when: applied_infrastructure.stdout is search('(?m) (created|configured)$')
+
+- name: Apply the application services
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: >-
+      {{ lookup('ansible.builtin.template', 'app-service.yaml.j2',
+                template_vars={'service': app_services | selectattr('name', 'equalto', item) | first}) }}
+  loop: "{{ app_services | map(attribute='name') | list }}"
+  register: applied_service
+  changed_when: applied_service.stdout is search('(?m) (created|configured)$')
+
+# Fails if a new version does not become ready in time
+- name: Wait for all services to be ready
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['rollout', 'status', 'deployment/' ~ item, '--timeout=300s'] }}"
+  loop: "{{ ['postgres', 'kafka', 'mosquitto', 'nginx'] + (app_services | map(attribute='name') | list) }}"
+  changed_when: "false"
+
+# After the wait above, because the broker must be up
+- name: Create the Kafka topics
+  ansible.builtin.include_tasks: kafka-topics.yml
+  when: kafka_topics | length > 0
