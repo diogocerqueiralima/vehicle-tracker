@@ -62,7 +62,7 @@ The connection is plain HTTP. The VPN encrypts it only up to where the VPN ends:
 - Data is kept in the `postgres-data`, `kafka-data` and `mosquitto-data` volumes, under `/var/lib/rancher/k3s/storage`. It is not backed up, and data from the Podman volumes is not moved over.
 - The PostgreSQL user and password only apply when its volume is first initialized. Changing the secrets later does not change them in the database. No database or schema is created for the services yet.
 - A deploy does not remove resources that were taken out of the manifests. Remove them by hand, as `root`.
-- No resource requests or limits are set yet.
+- Only the application services have resource requests and limits, set for each one in `resources` in `app_services`. The other pods have none yet.
 
 Run `site.yml` before the first deploy.
 

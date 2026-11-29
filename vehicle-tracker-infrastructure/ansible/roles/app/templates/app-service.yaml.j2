@@ -35,6 +35,7 @@ spec:
       containers:
         - name: {{ service.name }}
           image: "{{ app_image_registry }}/{{ service.name }}:{{ image_tags[service.name] }}"
+          resources: {{ service.resources | to_json }}
           envFrom:
             - secretRef:
                 name: {{ service.name }}-env
