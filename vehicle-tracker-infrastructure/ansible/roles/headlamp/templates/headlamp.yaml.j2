@@ -15,58 +15,28 @@ metadata:
   name: headlamp
   namespace: headlamp
 ---
-# The account to sign in with. It cannot change anything, but it can read the Secrets.
+# The account to sign in with. It is a cluster administrator.
+# WARNING: a token of this account gives full control of the cluster. It can read every Secret, delete
+# the data and run privileged pods in a new namespace, which means control of the host.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: headlamp-viewer
+  name: headlamp-admin
   namespace: headlamp
 ---
-# `view` is built into Kubernetes: it reads most resources and pod logs in every namespace, but not
-# Secrets (added below), and it cannot run commands in pods
+# `cluster-admin` is built into Kubernetes: every action on every resource
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: headlamp-viewer
+  name: headlamp-admin
 subjects:
   - kind: ServiceAccount
-    name: headlamp-viewer
+    name: headlamp-admin
     namespace: headlamp
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: view
----
-# What `view` lacks: the Secrets and the resources that do not belong to a namespace.
-# WARNING: the Secrets of every namespace include passwords, the TLS key and the token of the deploy
-# account, which can change the app. Treat a token of this account as full control of the app.
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: headlamp-viewer-cluster
-rules:
-  - apiGroups: [""]
-    resources: [secrets, nodes, namespaces, persistentvolumes]
-    verbs: [get, list, watch]
-  - apiGroups: [storage.k8s.io]
-    resources: [storageclasses]
-    verbs: [get, list, watch]
-  - apiGroups: [metrics.k8s.io]
-    resources: [nodes]
-    verbs: [get, list]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: headlamp-viewer-cluster
-subjects:
-  - kind: ServiceAccount
-    name: headlamp-viewer
-    namespace: headlamp
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: headlamp-viewer-cluster
+  name: cluster-admin
 ---
 apiVersion: v1
 kind: Service
@@ -76,7 +46,7 @@ metadata:
 spec:
   # ServiceLB publishes the port on the host
   type: LoadBalancer
-  # Only these addresses can connect. ufw may not filter the ports that Kubernetes publishes.
+  # Only these addresses can connect. The role also allows them in ufw.
   loadBalancerSourceRanges: [{{ vpn_cidr }}]
   selector:
     app: headlamp

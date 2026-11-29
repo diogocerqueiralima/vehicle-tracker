@@ -37,20 +37,20 @@ Run it on a test VM before the VPS ([#283](https://github.com/diogocerqueiralima
 
 ## Headlamp
 
-[Headlamp](https://headlamp.dev) is a web UI for the cluster. The `headlamp` role, part of `site.yml`, installs it in its own namespace and publishes it on port 4466, only for the VPN subnet (`vpn_cidr`).
+[Headlamp](https://headlamp.dev) is a web UI for the cluster. The `headlamp` role, part of `site.yml`, installs it in its own namespace and publishes it on port 4466, only for the VPN subnet (`vpn_cidr`), which the role also allows in `ufw`.
 
 1. Connect to the VPN.
 2. Create a token to sign in with, which expires after 8 hours:
 
    ```bash
-   ssh root@10.10.10.40 kubectl create token headlamp-viewer -n headlamp --duration=8h
+   ssh root@10.10.10.40 kubectl create token headlamp-admin -n headlamp --duration=8h
    ```
 
 3. Open <http://10.10.10.40:4466> and paste the token.
 
-The `headlamp-viewer` account cannot change anything or run commands in pods. It can see most resources, pod logs, nodes, volumes and **the Secrets of every namespace**. These include the token of the `deploy` account, so **treat a Headlamp token as full control of the app**.
+The `headlamp-admin` account is a **cluster administrator**: it can read every Secret, change or delete any resource and, through a privileged pod, control the host. Treat its token like root access to the VPS: create short-lived tokens and do not share them.
 
-The connection is plain HTTP. The VPN encrypts it only up to where the VPN ends: past that point, the token and the Secrets cross the network unencrypted.
+The connection is plain HTTP. The VPN encrypts it only up to where the VPN ends: past that point, the admin token and the Secrets cross the network unencrypted.
 
 ## Deploy
 
