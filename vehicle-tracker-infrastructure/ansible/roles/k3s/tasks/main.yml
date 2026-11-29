@@ -46,7 +46,7 @@
     mode: "0600"
   register: k3s_config
 
-- name: Configure access to Harbor
+- name: Configure k3s to trust Harbor
   ansible.builtin.template:
     src: registries.yaml.j2
     dest: "{{ k3s_config_dir }}/registries.yaml"
@@ -54,7 +54,6 @@
     group: root
     mode: "0600"
   register: k3s_registries
-  no_log: true
 
 - name: Read the installed k3s version
   ansible.builtin.command: /usr/local/bin/k3s --version

@@ -27,7 +27,7 @@ ansible-galaxy collection install -r requirements.yml
 
 The `k3s` role, part of `site.yml`, installs the version in `k3s_version` as a single server node:
 
-- **Harbor:** `/etc/rancher/k3s/registries.yaml` holds the credentials, from `HARBOR_USERNAME` and `HARBOR_PASSWORD`, and points to the homelab CA. Only `root` can read it.
+- **Harbor:** `/etc/rancher/k3s/registries.yaml` points to the homelab CA. The login, from `HARBOR_USERNAME` and `HARBOR_PASSWORD`, goes in the `harbor-pull` Secret of the `vehicle-tracker` namespace, which the Deployments of the app use in `imagePullSecrets`. Use a Harbor robot account that can only **pull** from the `vehicle-tracker` project, because the `deploy` account and Headlamp can read the Secret. Single-quote its name, which holds a `$`. After changing the credentials, run `site.yml` again.
 - **Secrets:** encryption at rest is enabled. The key is on the same host.
 - **Firewall:** `ufw` stays on and allows the pod and service networks. The Kubernetes API (6443) is not opened.
 - **Access:** only `root` can read the administrator kubeconfig. The role creates the `vehicle-tracker` namespace and gives the `deploy` user its own kubeconfig (`/home/deploy/.kube/config`), which only works in that namespace. It cannot delete resources through the API, but it can still change or destroy the data inside the volumes (by running a new pod on them) and stop the app, so keep backups where it cannot change them. The namespace rejects privileged pods and mounts of host directories. The token does not expire. A person with this kubeconfig can read the Secrets of the namespace, so treat it as full control of the app.

@@ -47,7 +47,7 @@ headlamp_port: 4466
 app_image_registry: "{{ harbor_url }}/vehicle-tracker"
 # Image tags. Change one here to upgrade or roll back a service. Keep the quotes: YAML reads a tag
 # made only of digits as a number.
-api_gateway_tag: "3bfba73cc2"
+api_gateway_tag: "3a9c533ed9"
 
 # Application services, built by CI and pushed to Harbor. Each entry has:
 #   name         service name, also the image name in Harbor

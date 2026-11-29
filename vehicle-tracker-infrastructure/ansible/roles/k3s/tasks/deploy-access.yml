@@ -7,6 +7,15 @@
   register: k8s_access
   changed_when: "k8s_access.stdout is search('(?m) (created|configured)$')"
 
+# Created here, and not by deploy.yml, so the deploy does not need the Harbor password
+- name: Create the Secret to pull images from Harbor
+  ansible.builtin.command:
+    argv: [kubectl, apply, -f, "-"]
+    stdin: "{{ lookup('ansible.builtin.template', 'harbor-pull-secret.yaml.j2') }}"
+  register: k8s_pull_secret
+  changed_when: "k8s_pull_secret.stdout is search('(?m) (created|configured)$')"
+  no_log: true
+
 # Kubernetes fills in the token some time after the Secret is created
 - name: Read the token of the deploy account
   ansible.builtin.command:

@@ -30,6 +30,8 @@ spec:
     spec:
       enableServiceLinks: false
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: harbor-pull
       containers:
         - name: {{ service.name }}
           image: "{{ app_image_registry }}/{{ service.name }}:{{ service.tag }}"
