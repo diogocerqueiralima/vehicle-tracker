@@ -35,6 +35,23 @@ The `k3s` role, part of `site.yml`, installs the version in `k3s_version` as a s
 
 Run it on a test VM before the VPS ([#283](https://github.com/diogocerqueiralima/vehicle-tracker/issues/283)).
 
+## Headlamp
+
+[Headlamp](https://headlamp.dev) is a web UI for the cluster. The `headlamp` role, part of `site.yml`, installs it in its own namespace and publishes it on port 4466, only for the VPN subnet (`vpn_cidr`).
+
+1. Connect to the VPN.
+2. Create a token to sign in with, which expires after 8 hours:
+
+   ```bash
+   ssh root@10.10.10.40 kubectl create token headlamp-viewer -n headlamp --duration=8h
+   ```
+
+3. Open <http://10.10.10.40:4466> and paste the token.
+
+The `headlamp-viewer` account cannot change anything or run commands in pods. It can see most resources, pod logs, nodes, volumes and **the Secrets of every namespace**. These include the token of the `deploy` account, so **treat a Headlamp token as full control of the app**.
+
+The connection is plain HTTP. The VPN encrypts it only up to where the VPN ends: past that point, the token and the Secrets cross the network unencrypted.
+
 ## Deploy
 
 `playbooks/deploy.yml` runs the `app` role, which applies the manifests in `ansible/roles/app/templates/` with `kubectl apply`, waits for every Deployment to be ready and, if `kafka_topics` is not empty, runs a Job that creates the missing Kafka topics. The Job is removed an hour after it finishes. It deploys `postgres` (TimescaleDB), `kafka`, `mosquitto`, `nginx` and the services in `app_services`.

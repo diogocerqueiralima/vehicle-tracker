@@ -3,6 +3,8 @@ deploy_user: deploy
 # Public key (not a secret) that GitHub Actions uses to log in as the deploy user
 deploy_ssh_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICrB8C/is3+ymCJNcPdh8h7iRNqMCvgW76cpZpacvW4R github-actions-deploy"
 firewall_tcp_ports: ["80", "443", "8883"]
+# The WireGuard subnet. Only it can reach SSH and Headlamp.
+vpn_cidr: 10.10.20.0/24
 
 # Secrets come from the environment (GitHub Secrets), never from the repo
 harbor_url: "{{ lookup('env', 'HARBOR_URL') }}"
@@ -39,6 +41,8 @@ postgres_image: docker.io/timescale/timescaledb:2.32.1-pg18
 mosquitto_image: docker.io/library/eclipse-mosquitto:2.0.23
 nginx_image: docker.io/library/nginx:1.31.10
 kafka_image: docker.io/apache/kafka:4.4.0
+headlamp_image: ghcr.io/headlamp-k8s/headlamp:v0.46.0
+headlamp_port: 4466
 
 app_image_registry: "{{ harbor_url }}/vehicle-tracker"
 # Image tags. Change one here to upgrade or roll back a service. Keep the quotes: YAML reads a tag

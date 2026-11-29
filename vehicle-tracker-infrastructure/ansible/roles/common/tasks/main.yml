@@ -34,7 +34,7 @@
     rule: allow
     port: "22"
     proto: tcp
-    from_ip: "10.10.20.0/24"
+    from_ip: "{{ vpn_cidr }}"
 
 - name: Allow firewall ports
   community.general.ufw:
