@@ -51,6 +51,13 @@ spec:
                 name: postgres-config
             - secretRef:
                 name: postgres-env
+          env:
+            # The image and the probes read POSTGRES_USER. The ConfigMap has the user as POSTGRES_USERNAME.
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: postgres-config
+                  key: POSTGRES_USERNAME
           ports:
             - containerPort: 5432
           volumeMounts:
