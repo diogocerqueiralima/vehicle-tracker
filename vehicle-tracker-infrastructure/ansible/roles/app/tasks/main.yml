@@ -92,8 +92,26 @@
   changed_when: "applied_service_secret.stdout is search('(?m) (created|configured)$')"
   no_log: true
 
-# Kubernetes changes the version of a Secret when its content changes. The Deployments hold it in an
-# annotation, so their pods restart. Only the version is read, not the content.
+# The PostgreSQL connection settings that several services share
+- name: Apply the PostgreSQL ConfigMap
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', 'postgres-config.yaml.j2') }}"
+  register: applied_postgres_config
+  changed_when: "applied_postgres_config.stdout is search('(?m) (created|configured)$')"
+
+- name: Apply the ConfigMaps of the application services
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: >-
+      {{ lookup('ansible.builtin.template', 'app-config.yaml.j2',
+                template_vars={'service': app_services | selectattr('name', 'equalto', item) | first}) }}
+  loop: "{{ app_services | map(attribute='name') | list }}"
+  register: applied_service_config
+  changed_when: "applied_service_config.stdout is search('(?m) (created|configured)$')"
+
+# Kubernetes changes the version of a Secret or a ConfigMap when its content changes. The Deployments hold
+# it in an annotation, so their pods restart. Only the version is read, not the content.
 - name: Read the versions of the Secrets
   ansible.builtin.command:
     argv: "{{ k8s_kubectl + ['get', 'secret', item, '--output=jsonpath={.metadata.resourceVersion}'] }}"
@@ -101,11 +119,20 @@
   register: secret_version_results
   changed_when: "false"
 
-- name: Collect the versions of the Secrets
+- name: Read the versions of the ConfigMaps of the application services
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['get', 'configmap', item, '--output=jsonpath={.metadata.resourceVersion}'] }}"
+  loop: "{{ app_services | map(attribute='name') | map('regex_replace', '$', '-config') | list }}"
+  register: config_version_results
+  changed_when: "false"
+
+- name: Collect the versions of the Secrets and ConfigMaps
   ansible.builtin.set_fact:
     secret_versions: >-
       {{ dict(secret_version_results.results | map(attribute='item')
-              | zip(secret_version_results.results | map(attribute='stdout'))) }}
+              | zip(secret_version_results.results | map(attribute='stdout')))
+         | combine(dict(config_version_results.results | map(attribute='item')
+                        | zip(config_version_results.results | map(attribute='stdout')))) }}
 
 - name: Apply the infrastructure services
   ansible.builtin.command:
