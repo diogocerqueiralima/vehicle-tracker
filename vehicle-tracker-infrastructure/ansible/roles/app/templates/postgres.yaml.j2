@@ -47,6 +47,8 @@ spec:
         - name: postgres
           image: {{ postgres_image }}
           envFrom:
+            - configMapRef:
+                name: postgres-config
             - secretRef:
                 name: postgres-env
           ports:

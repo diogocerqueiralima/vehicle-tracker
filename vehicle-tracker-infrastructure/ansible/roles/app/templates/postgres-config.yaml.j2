@@ -5,7 +5,9 @@ kind: ConfigMap
 metadata:
   name: postgres-config
 data:
-  POSTGRESQL_USERNAME: "{{ postgres_user }}"
-  POSTGRESQL_HOST: "{{ postgres_host }}"
-  POSTGRESQL_PORT: "{{ postgres_port }}"
-  POSTGRESQL_DATABASE: "{{ postgres_database }}"
+  # Read by the postgres container when its data volume is first created, and by its probes
+  POSTGRES_USER: "{{ postgres_user }}"
+  POSTGRES_USERNAME: "{{ postgres_user }}"
+  POSTGRES_HOST: "{{ postgres_host }}"
+  POSTGRES_PORT: "{{ postgres_port }}"
+  POSTGRES_DATABASE: "{{ postgres_database }}"

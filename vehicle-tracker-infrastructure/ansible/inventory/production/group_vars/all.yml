@@ -91,7 +91,7 @@ app_services:
     # ConfigMaps shared with other services, loaded before `config`. Keys are environment variables.
     shared_config: [postgres-config]
     env:
-      POSTGRESQL_PASSWORD: "{{ postgres_password }}"
+      POSTGRES_PASSWORD: "{{ postgres_password }}"
 
 # Kafka topics that the deploy creates, if missing. Empty until the services use Kafka.
 # Each entry needs `name` and `partitions`, for example: { name: my-topic, partitions: 3 }
