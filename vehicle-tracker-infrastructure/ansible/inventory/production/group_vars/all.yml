@@ -14,6 +14,10 @@ harbor_password: "{{ lookup('env', 'HARBOR_PASSWORD') }}"
 # Postgres superuser
 postgres_user: "{{ lookup('env', 'POSTGRES_USER') }}"
 postgres_password: "{{ lookup('env', 'POSTGRES_PASSWORD') }}"
+# Where the application services reach PostgreSQL: the Service in the cluster, and its port
+postgres_host: postgres
+postgres_port: "5432"
+postgres_database: vehicle-tracker
 
 # Keycloak realm URL. It must match the `iss` claim of the tokens and be reachable from the pods.
 keycloak_issuer_uri: "{{ lookup('env', 'KEYCLOAK_ISSUER_URI') }}"
@@ -53,8 +57,12 @@ k8s_versions_configmap: image-versions
 #   name         service name, also the image name in Harbor
 #   port         HTTP port inside the container (not published on the host)
 #   health_path  path of the health endpoint, including the context path
+#   grpc_port    gRPC port, only inside the cluster (optional)
 #   resources    Kubernetes requests (reserved for the pod) and limits (the maximum it can use)
-#   env          environment variables of the service; secrets come from the environment
+#   shared_config names of ConfigMaps shared with other services (optional), for example postgres-config
+#   shared_secret names of Secrets shared with other services (optional), for example postgres-env
+#   config       non-secret environment variables, in a ConfigMap
+#   env          secret environment variables, in a Secret; their values come from the environment
 app_services:
   - name: api-gateway
     port: 8080
@@ -66,10 +74,26 @@ app_services:
       limits:
         cpu: 1000m
         memory: 1G
-    env:
+    shared_config: [service-endpoints]
+    config:
       KEYCLOAK_ISSUER_URI: "{{ keycloak_issuer_uri }}"
-      ASSET_SERVICE_URI: http://asset-service:8080
+      # identity-service is not in app_services yet, so its address is set here, not in service-endpoints
       IDENTITY_SERVICE_URI: http://identity-service:8080
+  - name: asset-service
+    port: 8080
+    grpc_port: 9090
+    health_path: /assets/actuator/health
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512M
+      limits:
+        cpu: 1000m
+        memory: 1G
+    # ConfigMaps and Secrets shared with other services, loaded before `config` and `env`.
+    # Keys are environment variables. postgres-env has the password, which the PostgreSQL deployment also uses.
+    shared_config: [postgres-config]
+    shared_secret: [postgres-env]
 
 # Kafka topics that the deploy creates, if missing. Empty until the services use Kafka.
 # Each entry needs `name` and `partitions`, for example: { name: my-topic, partitions: 3 }

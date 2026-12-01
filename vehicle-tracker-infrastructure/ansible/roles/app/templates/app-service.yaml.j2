@@ -1,5 +1,5 @@
-# One application service from `app_services`. Its Secret is in app-secret.yaml.j2. No secret values
-# here: this is applied without `no_log`.
+# One application service from `app_services`. Its ConfigMap is in app-config.yaml.j2 and its Secret in
+# app-secret.yaml.j2. No secret values here: this is applied without `no_log`.
 apiVersion: v1
 kind: Service
 metadata:
@@ -8,7 +8,13 @@ spec:
   selector:
     app: {{ service.name }}
   ports:
-    - port: {{ service.port }}
+    - name: http
+      port: {{ service.port }}
+{% if service.grpc_port is defined %}
+    # Only reachable inside the cluster: a Service of type ClusterIP is not published on the host
+    - name: grpc
+      port: {{ service.grpc_port }}
+{% endif %}
 ---
 # The default rolling update keeps the old pod until the new one is ready
 apiVersion: apps/v1
@@ -25,8 +31,17 @@ spec:
       labels:
         app: {{ service.name }}
       annotations:
-        # Restarts the pod when the Secret changes. Not a hash of it, which would help to guess its values.
+        # Restart the pod when the Secret or the ConfigMap changes. Not a hash of the Secret, which would
+        # help to guess its values.
+{% if service.env | default({}) %}
         secret-version/env: "{{ secret_versions[service.name ~ '-env'] }}"
+{% endif %}
+{% for shared in service.shared_secret | default([]) %}
+        secret-version/{{ shared }}: "{{ secret_versions[shared] }}"
+{% endfor %}
+{% if service.config | default({}) %}
+        config-version/env: "{{ secret_versions[service.name ~ '-config'] }}"
+{% endif %}
     spec:
       enableServiceLinks: false
       automountServiceAccountToken: false
@@ -37,10 +52,29 @@ spec:
           image: "{{ app_image_registry }}/{{ service.name }}:{{ image_tags[service.name] }}"
           resources: {{ service.resources | to_json }}
           envFrom:
+{% for shared in service.shared_config | default([]) %}
+            - configMapRef:
+                name: {{ shared }}
+{% endfor %}
+{% if service.config | default({}) %}
+            - configMapRef:
+                name: {{ service.name }}-config
+{% endif %}
+{% for shared in service.shared_secret | default([]) %}
+            - secretRef:
+                name: {{ shared }}
+{% endfor %}
+{% if service.env | default({}) %}
             - secretRef:
                 name: {{ service.name }}-env
+{% endif %}
           ports:
-            - containerPort: {{ service.port }}
+            - name: http
+              containerPort: {{ service.port }}
+{% if service.grpc_port is defined %}
+            - name: grpc
+              containerPort: {{ service.grpc_port }}
+{% endif %}
           startupProbe:
             httpGet: &health
               path: {{ service.health_path }}
