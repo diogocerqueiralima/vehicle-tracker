@@ -77,6 +77,8 @@ app_services:
     shared_config: [service-endpoints]
     config:
       KEYCLOAK_ISSUER_URI: "{{ keycloak_issuer_uri }}"
+      # identity-service is not in app_services yet, so its address is set here, not in service-endpoints
+      IDENTITY_SERVICE_URI: http://identity-service:8080
   - name: asset-service
     port: 8080
     grpc_port: 9090
