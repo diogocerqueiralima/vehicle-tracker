@@ -74,10 +74,9 @@ app_services:
       limits:
         cpu: 1000m
         memory: 1G
-    env:
+    shared_config: [service-endpoints]
+    config:
       KEYCLOAK_ISSUER_URI: "{{ keycloak_issuer_uri }}"
-      ASSET_SERVICE_URI: http://asset-service:8080
-      IDENTITY_SERVICE_URI: http://identity-service:8080
   - name: asset-service
     port: 8080
     grpc_port: 9090

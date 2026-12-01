@@ -19,11 +19,12 @@
 - name: Check the application service variables are set
   ansible.builtin.assert:
     that: >-
-      (app_services | selectattr('name', 'equalto', item) | first).env.values()
-      | map('string') | map('length') | min > 0
+      (((app_services | selectattr('name', 'equalto', item) | first).env | default({}))
+       | combine((app_services | selectattr('name', 'equalto', item) | first).config | default({}))
+       | dictsort | map('last') | map('string') | select('equalto', '') | list | length) == 0
     fail_msg: "A variable of {{ item }} is empty. Set its secrets in the environment (see group_vars/all.yml)."
     quiet: true
-  loop: "{{ app_services | selectattr('env', 'defined') | selectattr('env') | map(attribute='name') | list }}"
+  loop: "{{ app_services | map(attribute='name') | list }}"
 
 - name: Read the deployed versions
   ansible.builtin.command:
@@ -99,6 +100,14 @@
     stdin: "{{ lookup('ansible.builtin.template', 'postgres-config.yaml.j2') }}"
   register: applied_postgres_config
   changed_when: "applied_postgres_config.stdout is search('(?m) (created|configured)$')"
+
+# The addresses of the application services, which other services load
+- name: Apply the service endpoints ConfigMap
+  ansible.builtin.command:
+    argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', 'service-endpoints.yaml.j2') }}"
+  register: applied_service_endpoints
+  changed_when: "applied_service_endpoints.stdout is search('(?m) (created|configured)$')"
 
 # Only the services that set `config` have a ConfigMap
 - name: Apply the ConfigMaps of the application services
