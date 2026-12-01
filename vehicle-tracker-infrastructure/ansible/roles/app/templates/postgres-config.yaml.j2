@@ -1,0 +1,11 @@
+# Where the application services reach PostgreSQL. The keys are the environment variables that the
+# services read. The password is in the service's Secret, not here: a ConfigMap is not secret.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-config
+data:
+  POSTGRES_USERNAME: "{{ postgres_user }}"
+  POSTGRES_HOST: "{{ postgres_host }}"
+  POSTGRES_PORT: "{{ postgres_port }}"
+  POSTGRES_DATABASE: "{{ postgres_database }}"
