@@ -33,8 +33,15 @@ spec:
       annotations:
         # Restart the pod when the Secret or the ConfigMap changes. Not a hash of the Secret, which would
         # help to guess its values.
+{% if service.env | default({}) %}
         secret-version/env: "{{ secret_versions[service.name ~ '-env'] }}"
+{% endif %}
+{% for shared in service.shared_secret | default([]) %}
+        secret-version/{{ shared }}: "{{ secret_versions[shared] }}"
+{% endfor %}
+{% if service.config | default({}) %}
         config-version/env: "{{ secret_versions[service.name ~ '-config'] }}"
+{% endif %}
     spec:
       enableServiceLinks: false
       automountServiceAccountToken: false
@@ -49,10 +56,18 @@ spec:
             - configMapRef:
                 name: {{ shared }}
 {% endfor %}
+{% if service.config | default({}) %}
             - configMapRef:
                 name: {{ service.name }}-config
+{% endif %}
+{% for shared in service.shared_secret | default([]) %}
+            - secretRef:
+                name: {{ shared }}
+{% endfor %}
+{% if service.env | default({}) %}
             - secretRef:
                 name: {{ service.name }}-env
+{% endif %}
           ports:
             - name: http
               containerPort: {{ service.port }}

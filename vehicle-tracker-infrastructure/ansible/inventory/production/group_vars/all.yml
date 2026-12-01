@@ -60,6 +60,7 @@ k8s_versions_configmap: image-versions
 #   grpc_port    gRPC port, only inside the cluster (optional)
 #   resources    Kubernetes requests (reserved for the pod) and limits (the maximum it can use)
 #   shared_config names of ConfigMaps shared with other services (optional), for example postgres-config
+#   shared_secret names of Secrets shared with other services (optional), for example postgres-env
 #   config       non-secret environment variables, in a ConfigMap
 #   env          secret environment variables, in a Secret; their values come from the environment
 app_services:
@@ -88,10 +89,10 @@ app_services:
       limits:
         cpu: 1000m
         memory: 1G
-    # ConfigMaps shared with other services, loaded before `config`. Keys are environment variables.
+    # ConfigMaps and Secrets shared with other services, loaded before `config` and `env`.
+    # Keys are environment variables. postgres-env has the password, which the PostgreSQL deployment also uses.
     shared_config: [postgres-config]
-    env:
-      POSTGRES_PASSWORD: "{{ postgres_password }}"
+    shared_secret: [postgres-env]
 
 # Kafka topics that the deploy creates, if missing. Empty until the services use Kafka.
 # Each entry needs `name` and `partitions`, for example: { name: my-topic, partitions: 3 }

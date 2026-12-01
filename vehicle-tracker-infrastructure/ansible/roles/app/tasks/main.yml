@@ -23,7 +23,7 @@
       | map('string') | map('length') | min > 0
     fail_msg: "A variable of {{ item }} is empty. Set its secrets in the environment (see group_vars/all.yml)."
     quiet: true
-  loop: "{{ app_services | map(attribute='name') | list }}"
+  loop: "{{ app_services | selectattr('env', 'defined') | selectattr('env') | map(attribute='name') | list }}"
 
 - name: Read the deployed versions
   ansible.builtin.command:
@@ -87,7 +87,7 @@
     stdin: >-
       {{ lookup('ansible.builtin.template', 'app-secret.yaml.j2',
                 template_vars={'service': app_services | selectattr('name', 'equalto', item) | first}) }}
-  loop: "{{ app_services | map(attribute='name') | list }}"
+  loop: "{{ app_services | selectattr('env', 'defined') | selectattr('env') | map(attribute='name') | list }}"
   register: applied_service_secret
   changed_when: "applied_service_secret.stdout is search('(?m) (created|configured)$')"
   no_log: true
@@ -100,13 +100,14 @@
   register: applied_postgres_config
   changed_when: "applied_postgres_config.stdout is search('(?m) (created|configured)$')"
 
+# Only the services that set `config` have a ConfigMap
 - name: Apply the ConfigMaps of the application services
   ansible.builtin.command:
     argv: "{{ k8s_kubectl + ['apply', '-f', '-'] }}"
     stdin: >-
       {{ lookup('ansible.builtin.template', 'app-config.yaml.j2',
                 template_vars={'service': app_services | selectattr('name', 'equalto', item) | first}) }}
-  loop: "{{ app_services | map(attribute='name') | list }}"
+  loop: "{{ app_services | selectattr('config', 'defined') | selectattr('config') | map(attribute='name') | list }}"
   register: applied_service_config
   changed_when: "applied_service_config.stdout is search('(?m) (created|configured)$')"
 
@@ -115,14 +116,14 @@
 - name: Read the versions of the Secrets
   ansible.builtin.command:
     argv: "{{ k8s_kubectl + ['get', 'secret', item, '--output=jsonpath={.metadata.resourceVersion}'] }}"
-  loop: "{{ ['mqtt-tls', 'postgres-env'] + (app_services | map(attribute='name') | map('regex_replace', '$', '-env') | list) }}"
+  loop: "{{ ['mqtt-tls', 'postgres-env'] + (app_services | selectattr('env', 'defined') | selectattr('env') | map(attribute='name') | map('regex_replace', '$', '-env') | list) }}"
   register: secret_version_results
   changed_when: "false"
 
 - name: Read the versions of the ConfigMaps of the application services
   ansible.builtin.command:
     argv: "{{ k8s_kubectl + ['get', 'configmap', item, '--output=jsonpath={.metadata.resourceVersion}'] }}"
-  loop: "{{ app_services | map(attribute='name') | map('regex_replace', '$', '-config') | list }}"
+  loop: "{{ app_services | selectattr('config', 'defined') | selectattr('config') | map(attribute='name') | map('regex_replace', '$', '-config') | list }}"
   register: config_version_results
   changed_when: "false"
 
