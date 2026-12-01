@@ -7,6 +7,15 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
+  grpc:
+    server:
+      port: 9090
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
 
 server:
   servlet:
