@@ -1,0 +1,9 @@
+# The address of each application service, from `app_services`. A service loads it with `shared_config`.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: service-endpoints
+data:
+{% for service in app_services %}
+  {{ service.name | upper | replace('-', '_') }}_URI: "http://{{ service.name }}:{{ service.port }}"
+{% endfor %}

@@ -79,10 +79,3 @@ CREATE TABLE IF NOT EXISTS certificates (
     expires_at TIMESTAMPTZ NOT NULL,
     revoked BOOLEAN NOT NULL
 );
-
-CREATE TABLE IF NOT EXISTS bootstrap_certificates (
-    serial_number numeric(38, 0) PRIMARY KEY,
-    used BOOLEAN NOT NULL,
-    CONSTRAINT FK_serial_number FOREIGN KEY (serial_number)
-        REFERENCES certificates(serial_number) ON DELETE CASCADE
-);

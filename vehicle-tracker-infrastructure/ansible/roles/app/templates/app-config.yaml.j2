@@ -1,0 +1,6 @@
+# The non-secret environment of one application service, from `config` in `app_services`
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ service.name }}-config
+data: {{ (service.config | default({})) | to_json }}
