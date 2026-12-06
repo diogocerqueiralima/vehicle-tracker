@@ -34,25 +34,25 @@ All functions return `esp_err_t`. Every device is reached through a device handl
 
 ### Types
 
-- `i2c_bus_t`: opaque handle to an initialized I2C bus. It is a pointer to a private struct defined in the driver's `.c` file, so the header never exposes its fields. Upper layers receive it from `i2c_bus_init` and never look inside it. The struct holds:
+- `i2c_bus_t`: state of an initialized I2C bus, declared as `typedef struct { ... } i2c_bus_t;` in `i2c.h`. Upper layers must not access its fields. The struct holds:
   - the ESP-IDF bus handle (`i2c_master_bus_handle_t`) used by the driver calls;
-  - the port number and the SDA and SCL pins, taken from the driver's hardware configuration;
-  - the initialization state, used to return `ESP_ERR_INVALID_STATE` after `i2c_bus_deinit`.
-- `i2c_device_t`: opaque handle to a device registered on a bus. It is a pointer to a private struct defined in the driver's `.c` file. The struct holds:
-  - the bus it belongs to;
-  - the device's 7-bit address;
+  - the port number and the SDA and SCL pins, copied from the driver's hardware configuration;
+  - the initialization state (`initialized`), used to return `ESP_ERR_INVALID_STATE` after `i2c_bus_deinit`.
+- `i2c_device_t`: state of a device registered on a bus, declared as `typedef struct { ... } i2c_device_t;` in `i2c.h`. Upper layers must not access its fields. The struct holds:
+  - the bus it belongs to (`i2c_bus_t *bus`);
+  - the device's 7-bit address (`addr`);
   - the ESP-IDF device handle (`i2c_master_dev_handle_t`) used by the driver calls.
 
 ### Functions
 
-- `esp_err_t i2c_bus_init(i2c_bus_t *bus, i2c_bus_id_t id)`: initializes the bus identified by `id`, using the hardware configuration owned by the driver layer.
-- `esp_err_t i2c_bus_deinit(i2c_bus_t bus)`: releases the bus and its resources. All devices on the bus must be removed first.
-- `esp_err_t i2c_device_init(i2c_bus_t bus, uint8_t addr, i2c_device_t *dev)`: registers the device at `addr` on the bus and returns its handle.
-- `esp_err_t i2c_device_deinit(i2c_device_t dev)`: removes the device from the bus and releases its resources.
-- `esp_err_t i2c_write(i2c_device_t dev, const uint8_t *data, size_t len)`: writes `len` bytes to the device.
-- `esp_err_t i2c_read(i2c_device_t dev, uint8_t *data, size_t len)`: reads `len` bytes from the device. Uses the default timeout.
-- `esp_err_t i2c_write_timeout(i2c_device_t dev, const uint8_t *data, size_t len, uint32_t timeout_ms)`: writes `len` bytes to the device, failing with `ESP_ERR_TIMEOUT` after `timeout_ms`.
-- `esp_err_t i2c_read_timeout(i2c_device_t dev, uint8_t *data, size_t len, uint32_t timeout_ms)`: reads `len` bytes from the device, failing with `ESP_ERR_TIMEOUT` after `timeout_ms`.
+- `esp_err_t i2c_bus_init(i2c_bus_t *bus, i2c_bus_id_t id)`: initializes the bus identified by `id`, using the hardware configuration owned by the driver layer, and writes the result to `bus`.
+- `esp_err_t i2c_bus_deinit(i2c_bus_t *bus)`: releases the bus and its resources. All devices on the bus must be removed first.
+- `esp_err_t i2c_device_init(i2c_bus_t *bus, uint8_t addr, i2c_device_t *dev)`: registers the device at `addr` on the bus and writes the result to `dev`.
+- `esp_err_t i2c_device_deinit(i2c_device_t *dev)`: removes the device from the bus and releases its resources.
+- `esp_err_t i2c_write(i2c_device_t *dev, const uint8_t *data, size_t len)`: writes `len` bytes to the device. Uses the default timeout.
+- `esp_err_t i2c_read(i2c_device_t *dev, uint8_t *data, size_t len)`: reads `len` bytes from the device. Uses the default timeout.
+- `esp_err_t i2c_write_timeout(i2c_device_t *dev, const uint8_t *data, size_t len, uint32_t timeout_ms)`: writes `len` bytes to the device, failing with `ESP_ERR_TIMEOUT` after `timeout_ms`.
+- `esp_err_t i2c_read_timeout(i2c_device_t *dev, uint8_t *data, size_t len, uint32_t timeout_ms)`: reads `len` bytes from the device, failing with `ESP_ERR_TIMEOUT` after `timeout_ms`.
 
 ### Errors
 
@@ -69,12 +69,12 @@ i2c_bus_t bus;
 ESP_ERROR_CHECK(i2c_bus_init(&bus, I2C_BUS_BOARD));
 
 i2c_device_t dev;
-ESP_ERROR_CHECK(i2c_device_init(bus, 0x48, &dev));
+ESP_ERROR_CHECK(i2c_device_init(&bus, 0x48, &dev));
 
 uint8_t reg = 0x00;
 uint8_t value;
-ESP_ERROR_CHECK(i2c_write(dev, &reg, 1));
-esp_err_t err = i2c_read(dev, &value, 1);
+ESP_ERROR_CHECK(i2c_write(&dev, &reg, 1));
+esp_err_t err = i2c_read(&dev, &value, 1);
 ```
 
 ## Bus configuration
