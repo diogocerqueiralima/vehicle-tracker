@@ -34,13 +34,10 @@ All functions return `esp_err_t`. Every device is reached through a device handl
 
 ### Types
 
-- `i2c_bus_t`: state of an initialized I2C bus, declared as `typedef struct { ... } i2c_bus_t;` in `i2c.h`. Upper layers must not access its fields. The struct holds:
-  - the ESP-IDF bus handle (`i2c_master_bus_handle_t`) used by the driver calls;
-  - the bus ID (`i2c_bus_id_t`), used to look up its hardware configuration.
-- `i2c_device_t`: state of a device registered on a bus, declared as `typedef struct { ... } i2c_device_t;` in `i2c.h`. Upper layers must not access its fields. The struct holds:
-  - the bus it belongs to (`i2c_bus_t *bus`);
-  - the device's 7-bit address (`addr`);
-  - the ESP-IDF device handle (`i2c_master_dev_handle_t`) used by the driver calls.
+Both types are opaque: `i2c.h` declares them and `i2c.c` defines them. Upper layers hold pointers only, created by the init functions.
+
+- `i2c_bus_t`: an initialized I2C bus.
+- `i2c_device_t`: a device registered on a bus.
 
 ### Functions
 
@@ -118,6 +115,12 @@ static const i2c_bus_config_t bus_configs[] = {
 - **SDA:** GPIO 21. **SCL:** GPIO 22.
 - **Clock speed:** 400 kHz (fast mode). Both devices below support it, so the bus runs at the highest speed they share.
 - **Default timeout:** none. `i2c_write` and `i2c_read` wait forever.
+
+## Pull-up resistors
+
+SDA and SCL need pull-up resistors to 3.3 V. **The T-SIM7600G does not provide them:** on the [LilyGO ESP32 schematic](https://github.com/Xinyuan-LilyGO/LilyGo-Modem-Series/blob/main/schematic/esp32/T-SIM7600X-V1.3.pdf), the footprints for GPIO 21 (R9) and GPIO 22 (R10) are marked NC (not fitted). The driver also leaves the ESP32 internal pull-ups disabled, because they are too weak for a reliable bus at 400 kHz.
+
+The pull-ups must therefore come from the connected modules or from external resistors. Check that at least one module on the bus has them fitted.
 
 ## Devices
 

@@ -5,7 +5,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "driver/i2c_master.h"
 #include "esp_err.h"
 
 /**
@@ -18,31 +17,14 @@ typedef enum
 } i2c_bus_id_t;
 
 /**
- * @brief State of an initialized I2C bus. Upper layers must not access its fields.
+ * @brief An initialized I2C bus. Opaque: create it with i2c_bus_init() and release it with i2c_bus_deinit().
  */
-typedef struct
-{
-    /** ESP-IDF bus handle used by the driver calls. */
-    i2c_master_bus_handle_t handle;
-
-    /** ID the bus was initialized with, used to look up its hardware configuration. */
-    i2c_bus_id_t id;
-} i2c_bus_t;
+typedef struct i2c_bus i2c_bus_t;
 
 /**
- * @brief State of a device registered on a bus. Upper layers must not access its fields.
+ * @brief A device registered on a bus. Opaque: create it with i2c_device_init() and release it with i2c_device_deinit().
  */
-typedef struct
-{
-    /** Bus the device belongs to. */
-    i2c_bus_t* bus;
-
-    /** 7-bit device address. */
-    uint8_t addr;
-
-    /** ESP-IDF device handle used by the driver calls. */
-    i2c_master_dev_handle_t handle;
-} i2c_device_t;
+typedef struct i2c_device i2c_device_t;
 
 /**
  * @brief Allocates and initializes the bus identified by @p id, using the hardware configuration owned by the driver

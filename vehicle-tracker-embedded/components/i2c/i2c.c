@@ -27,8 +27,35 @@ typedef struct
     uint32_t clk_speed_hz;
 } i2c_bus_config_t;
 
+struct i2c_bus
+{
+    /** ESP-IDF bus handle used by the driver calls. */
+    i2c_master_bus_handle_t handle;
+
+    /** ID the bus was initialized with, used to look up its hardware configuration. */
+    i2c_bus_id_t id;
+};
+
+struct i2c_device
+{
+    /** Bus the device belongs to. */
+    i2c_bus_t* bus;
+
+    /** 7-bit device address. */
+    uint8_t addr;
+
+    /** ESP-IDF device handle used by the driver calls. */
+    i2c_master_dev_handle_t handle;
+};
+
 /** Timeout used by i2c_write() and i2c_read(). The ESP-IDF driver reads -1 as wait forever. */
 #define I2C_WAIT_FOREVER (-1)
+
+/**
+ * Pulses on SDA or SCL shorter than this many I2C source clock cycles are filtered out as noise. 7 is the typical value
+ * given by the ESP-IDF documentation.
+ */
+#define I2C_GLITCH_IGNORE_COUNT 7
 
 /** Highest 7-bit device address. */
 #define I2C_MAX_ADDR 0x7F
@@ -68,7 +95,7 @@ esp_err_t i2c_bus_init(i2c_bus_t** bus, i2c_bus_id_t id)
         .sda_io_num = cfg->sda_gpio,
         .scl_io_num = cfg->scl_gpio,
         .clk_source = I2C_CLK_SRC_DEFAULT,
-        .glitch_ignore_cnt = 7,
+        .glitch_ignore_cnt = I2C_GLITCH_IGNORE_COUNT,
         .flags.enable_internal_pullup = false,
     };
 
@@ -197,7 +224,7 @@ esp_err_t i2c_write_timeout(i2c_device_t* dev, const uint8_t* data, size_t len, 
 
     const esp_err_t err = i2c_master_transmit(dev->handle, data, len, timeout_ms);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Write on device 0x%02X failed: %s", dev->addr, esp_err_to_name(err));
+        ESP_LOGD(TAG, "Write on device 0x%02X failed: %s", dev->addr, esp_err_to_name(err));
     }
     return err;
 }
@@ -211,7 +238,7 @@ esp_err_t i2c_read_timeout(i2c_device_t* dev, uint8_t* data, size_t len, int tim
 
     const esp_err_t err = i2c_master_receive(dev->handle, data, len, timeout_ms);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "Read on device 0x%02X failed: %s", dev->addr, esp_err_to_name(err));
+        ESP_LOGD(TAG, "Read on device 0x%02X failed: %s", dev->addr, esp_err_to_name(err));
     }
     return err;
 }

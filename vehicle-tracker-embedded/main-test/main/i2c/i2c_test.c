@@ -2,6 +2,8 @@
 #include <malloc.h>
 #include <string.h>
 
+#include "driver/gpio.h"
+#include "driver/i2c_master.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "unity.h"
@@ -137,20 +139,20 @@ static void reset_fake(void)
 
 // --- Bus helpers ---
 
-// Handles distinct from the ones the fakes hand out, to prove they are read from the structs.
-static char stored_bus_storage;
-static char stored_dev_storage;
+// The handles the fakes hand out.
+#define FAKE_BUS_HANDLE ((i2c_master_bus_handle_t)&fake_bus_storage)
+#define FAKE_DEV_HANDLE ((i2c_master_dev_handle_t)&fake_dev_storage)
 
-#define STORED_BUS_HANDLE ((i2c_master_bus_handle_t)&stored_bus_storage)
-#define STORED_DEV_HANDLE ((i2c_master_dev_handle_t)&stored_dev_storage)
+// Pointer values that no allocation can return, to detect writes to the output parameters.
+static char untouched_storage;
 
-// A pointer value that no allocation can return, to detect writes to the output parameter.
-#define UNTOUCHED_BUS ((i2c_bus_t*)&stored_bus_storage)
+#define UNTOUCHED_BUS ((i2c_bus_t*)&untouched_storage)
+#define UNTOUCHED_DEVICE ((i2c_device_t*)&untouched_storage)
 
 #define LEAK_ITERATIONS 1000
 
-// A leak of one bus struct per iteration exceeds this limit; unrelated one-off allocations do not.
-#define LEAK_LIMIT (LEAK_ITERATIONS * sizeof(i2c_bus_t) / 2)
+// A leak of one struct per iteration (at least 8 bytes each) exceeds this limit; unrelated one-off allocations do not.
+#define LEAK_LIMIT (LEAK_ITERATIONS * 8)
 
 static size_t heap_in_use(void)
 {
@@ -193,14 +195,12 @@ TEST_CASE("bus init configures the board bus", TEST_TAG) {
     TEST_ASSERT_EQUAL(ESP_OK, i2c_bus_deinit(&bus));
 }
 
-TEST_CASE("bus init allocates a bus and fills its state", TEST_TAG) {
+TEST_CASE("bus init allocates a bus", TEST_TAG) {
     reset_fake();
     i2c_bus_t* bus = NULL;
     TEST_ASSERT_EQUAL(ESP_OK, i2c_bus_init(&bus, I2C_BUS_BOARD));
 
     TEST_ASSERT_NOT_NULL(bus);
-    TEST_ASSERT_EQUAL_PTR(&fake_bus_storage, bus->handle);
-    TEST_ASSERT_EQUAL(I2C_BUS_BOARD, bus->id);
 
     TEST_ASSERT_EQUAL(ESP_OK, i2c_bus_deinit(&bus));
 }
@@ -257,7 +257,6 @@ TEST_CASE("bus init can be retried after a driver error", TEST_TAG) {
     new_bus_result = ESP_OK;
     TEST_ASSERT_EQUAL(ESP_OK, i2c_bus_init(&bus, I2C_BUS_BOARD));
     TEST_ASSERT_NOT_NULL(bus);
-    TEST_ASSERT_EQUAL_PTR(&fake_bus_storage, bus->handle);
 
     TEST_ASSERT_EQUAL(ESP_OK, i2c_bus_deinit(&bus));
 }
@@ -279,16 +278,14 @@ TEST_CASE("bus deinit rejects a null bus without calling the driver", TEST_TAG) 
     TEST_ASSERT_NULL(bus);
 }
 
-TEST_CASE("bus deinit deletes the stored handle and clears the pointer", TEST_TAG) {
+TEST_CASE("bus deinit deletes the driver handle and clears the pointer", TEST_TAG) {
     reset_fake();
     i2c_bus_t* bus = NULL;
     TEST_ASSERT_EQUAL(ESP_OK, i2c_bus_init(&bus, I2C_BUS_BOARD));
-    // A handle other than the one the fake init hands out proves it is read from the bus struct.
-    bus->handle = STORED_BUS_HANDLE;
 
     TEST_ASSERT_EQUAL(ESP_OK, i2c_bus_deinit(&bus));
     TEST_ASSERT_EQUAL(1, del_bus_calls);
-    TEST_ASSERT_EQUAL_PTR(STORED_BUS_HANDLE, last_deleted_handle);
+    TEST_ASSERT_EQUAL_PTR(FAKE_BUS_HANDLE, last_deleted_handle);
     TEST_ASSERT_NULL(bus);
 }
 
@@ -333,7 +330,6 @@ TEST_CASE("bus deinit returns the driver error, keeps the bus unchanged and can 
         TEST_ASSERT_EQUAL(errors[i], i2c_bus_deinit(&bus));
         TEST_ASSERT_EQUAL(1, del_bus_calls);
         TEST_ASSERT_EQUAL_PTR(allocated, bus);
-        TEST_ASSERT_EQUAL_PTR(&fake_bus_storage, bus->handle);
 
         // 2. Once the driver accepts, the same handle is deleted and the bus is released.
         del_bus_result = ESP_OK;
@@ -347,15 +343,29 @@ TEST_CASE("bus deinit returns the driver error, keeps the bus unchanged and can 
 
 // --- Device and transfer helpers ---
 
-// The structs are built by hand so a test does not depend on the init functions.
-static i2c_bus_t ready_bus(void)
+static i2c_bus_t* ready_bus(void)
 {
-    return (i2c_bus_t){.handle = STORED_BUS_HANDLE};
+    i2c_bus_t* bus = NULL;
+    TEST_ASSERT_EQUAL(ESP_OK, i2c_bus_init(&bus, I2C_BUS_BOARD));
+    return bus;
 }
 
-static i2c_device_t ready_device(i2c_bus_t* bus)
+static i2c_device_t* ready_device(i2c_bus_t* bus)
 {
-    return (i2c_device_t){.bus = bus, .addr = 0x53, .handle = STORED_DEV_HANDLE};
+    i2c_device_t* dev = NULL;
+    TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(bus, 0x53, &dev));
+    return dev;
+}
+
+// Releases a bus, and its device when there is one, even if the test made the fake driver fail.
+static void release(i2c_bus_t* bus, i2c_device_t* dev)
+{
+    del_bus_result = ESP_OK;
+    rm_dev_result = ESP_OK;
+    if (dev != NULL) {
+        TEST_ASSERT_EQUAL(ESP_OK, i2c_device_deinit(&dev));
+    }
+    TEST_ASSERT_EQUAL(ESP_OK, i2c_bus_deinit(&bus));
 }
 
 // Calls all four transfer functions on the device and expects each to fail without reaching the driver.
@@ -372,18 +382,16 @@ static void assert_all_transfers_rejected(esp_err_t expected, i2c_device_t* dev)
 
 // --- i2c_device_init ---
 
-// A pointer value that no allocation can return, to detect writes to the output parameter.
-#define UNTOUCHED_DEVICE ((i2c_device_t*)&stored_dev_storage)
-
 TEST_CASE("device init rejects null pointers without calling the driver", TEST_TAG) {
     reset_fake();
-    i2c_bus_t bus = ready_bus();
+    i2c_bus_t* bus = ready_bus();
     i2c_device_t* dev = UNTOUCHED_DEVICE;
 
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_device_init(NULL, 0x53, &dev));
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_device_init(&bus, 0x53, NULL));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_device_init(bus, 0x53, NULL));
     TEST_ASSERT_EQUAL_PTR(UNTOUCHED_DEVICE, dev);
     TEST_ASSERT_EQUAL(0, add_dev_calls);
+    release(bus, NULL);
 }
 
 TEST_CASE("device init rejects a deinitialized bus", TEST_TAG) {
@@ -400,13 +408,14 @@ TEST_CASE("device init rejects a deinitialized bus", TEST_TAG) {
 
 TEST_CASE("device init rejects addresses outside the 7-bit range", TEST_TAG) {
     reset_fake();
-    i2c_bus_t bus = ready_bus();
+    i2c_bus_t* bus = ready_bus();
     i2c_device_t* dev = UNTOUCHED_DEVICE;
 
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_device_init(&bus, 0x80, &dev));
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_device_init(&bus, 0xFF, &dev));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_device_init(bus, 0x80, &dev));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_device_init(bus, 0xFF, &dev));
     TEST_ASSERT_EQUAL_PTR(UNTOUCHED_DEVICE, dev);
     TEST_ASSERT_EQUAL(0, add_dev_calls);
+    release(bus, NULL);
 }
 
 TEST_CASE("device init accepts the limits of the 7-bit range", TEST_TAG) {
@@ -414,27 +423,27 @@ TEST_CASE("device init accepts the limits of the 7-bit range", TEST_TAG) {
 
     for (size_t i = 0; i < sizeof(addresses) / sizeof(addresses[0]); i++) {
         reset_fake();
-        i2c_bus_t bus = ready_bus();
+        i2c_bus_t* bus = ready_bus();
         i2c_device_t* dev = NULL;
 
-        TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(&bus, addresses[i], &dev));
+        TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(bus, addresses[i], &dev));
         TEST_ASSERT_EQUAL(1, add_dev_calls);
         TEST_ASSERT_EQUAL_HEX16(addresses[i], last_dev_cfg.device_address);
-        TEST_ASSERT_EQUAL_HEX8(addresses[i], dev->addr);
 
         TEST_ASSERT_EQUAL(ESP_OK, i2c_device_deinit(&dev));
+        release(bus, NULL);
     }
 }
 
 TEST_CASE("device init registers a 7-bit 400 kHz device on the bus handle", TEST_TAG) {
     reset_fake();
-    i2c_bus_t bus = ready_bus();
+    i2c_bus_t* bus = ready_bus();
     i2c_device_t* dev = NULL;
 
-    TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(&bus, 0x3C, &dev));
+    TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(bus, 0x3C, &dev));
 
     TEST_ASSERT_EQUAL(1, add_dev_calls);
-    TEST_ASSERT_EQUAL_PTR(STORED_BUS_HANDLE, last_add_bus_handle);
+    TEST_ASSERT_EQUAL_PTR(FAKE_BUS_HANDLE, last_add_bus_handle);
     TEST_ASSERT_EQUAL(I2C_ADDR_BIT_LEN_7, last_dev_cfg.dev_addr_length);
     TEST_ASSERT_EQUAL_HEX16(0x3C, last_dev_cfg.device_address);
     TEST_ASSERT_EQUAL_UINT32(400000, last_dev_cfg.scl_speed_hz);
@@ -442,26 +451,24 @@ TEST_CASE("device init registers a 7-bit 400 kHz device on the bus handle", TEST
     TEST_ASSERT_EQUAL(0, last_dev_cfg.flags.disable_ack_check);
 
     TEST_ASSERT_EQUAL(ESP_OK, i2c_device_deinit(&dev));
+    release(bus, NULL);
 }
 
-TEST_CASE("device init allocates a device and fills its state", TEST_TAG) {
+TEST_CASE("device init allocates a separate device on each call", TEST_TAG) {
     reset_fake();
-    i2c_bus_t bus = ready_bus();
+    i2c_bus_t* bus = ready_bus();
     i2c_device_t* first = NULL;
     i2c_device_t* second = NULL;
 
-    TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(&bus, 0x3C, &first));
-    TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(&bus, 0x53, &second));
+    TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(bus, 0x3C, &first));
+    TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(bus, 0x53, &second));
 
     TEST_ASSERT_NOT_NULL(first);
     TEST_ASSERT_TRUE(first != second);
-    TEST_ASSERT_EQUAL_PTR(&bus, first->bus);
-    TEST_ASSERT_EQUAL_HEX8(0x3C, first->addr);
-    TEST_ASSERT_EQUAL_PTR(&fake_dev_storage, first->handle);
-    TEST_ASSERT_EQUAL_HEX8(0x53, second->addr);
 
     TEST_ASSERT_EQUAL(ESP_OK, i2c_device_deinit(&second));
     TEST_ASSERT_EQUAL(ESP_OK, i2c_device_deinit(&first));
+    release(bus, NULL);
 }
 
 TEST_CASE("device init returns the driver error and leaves the output unmodified", TEST_TAG) {
@@ -470,30 +477,32 @@ TEST_CASE("device init returns the driver error and leaves the output unmodified
     for (size_t i = 0; i < sizeof(errors) / sizeof(errors[0]); i++) {
         reset_fake();
         add_dev_result = errors[i];
-        i2c_bus_t bus = ready_bus();
+        i2c_bus_t* bus = ready_bus();
         i2c_device_t* dev = UNTOUCHED_DEVICE;
 
-        TEST_ASSERT_EQUAL(errors[i], i2c_device_init(&bus, 0x53, &dev));
+        TEST_ASSERT_EQUAL(errors[i], i2c_device_init(bus, 0x53, &dev));
         TEST_ASSERT_EQUAL(1, add_dev_calls);
         TEST_ASSERT_EQUAL_PTR(UNTOUCHED_DEVICE, dev);
+        release(bus, NULL);
     }
 }
 
 TEST_CASE("device init does not leak memory when the driver fails", TEST_TAG) {
     reset_fake();
     add_dev_result = ESP_ERR_NO_MEM;
-    i2c_bus_t bus = ready_bus();
+    i2c_bus_t* bus = ready_bus();
     i2c_device_t* dev = NULL;
     const size_t before = heap_in_use();
 
     // The driver layer logs every failure; mute it so the loop does not flood the output.
     esp_log_level_set("i2c", ESP_LOG_NONE);
     for (int i = 0; i < LEAK_ITERATIONS; i++) {
-        TEST_ASSERT_EQUAL(ESP_ERR_NO_MEM, i2c_device_init(&bus, 0x53, &dev));
+        TEST_ASSERT_EQUAL(ESP_ERR_NO_MEM, i2c_device_init(bus, 0x53, &dev));
     }
     esp_log_level_set("i2c", ESP_LOG_INFO);
 
-    TEST_ASSERT_LESS_THAN_size_t(before + LEAK_ITERATIONS * sizeof(i2c_device_t) / 2, heap_in_use());
+    TEST_ASSERT_LESS_THAN_size_t(before + LEAK_LIMIT, heap_in_use());
+    release(bus, NULL);
 }
 
 // --- i2c_device_deinit ---
@@ -513,46 +522,47 @@ TEST_CASE("device deinit rejects a null device without calling the driver", TEST
     TEST_ASSERT_NULL(dev);
 }
 
-TEST_CASE("device deinit removes the stored handle and clears the pointer", TEST_TAG) {
+TEST_CASE("device deinit removes the driver handle and clears the pointer", TEST_TAG) {
     reset_fake();
-    i2c_bus_t bus = ready_bus();
+    i2c_bus_t* bus = ready_bus();
     i2c_device_t* dev = NULL;
-    TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(&bus, 0x53, &dev));
-    // A handle other than the one the fake init hands out proves it is read from the device struct.
-    dev->handle = STORED_DEV_HANDLE;
+    TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(bus, 0x53, &dev));
 
     TEST_ASSERT_EQUAL(ESP_OK, i2c_device_deinit(&dev));
     TEST_ASSERT_EQUAL(1, rm_dev_calls);
-    TEST_ASSERT_EQUAL_PTR(STORED_DEV_HANDLE, last_removed_handle);
+    TEST_ASSERT_EQUAL_PTR(FAKE_DEV_HANDLE, last_removed_handle);
     TEST_ASSERT_NULL(dev);
+    release(bus, NULL);
 }
 
 TEST_CASE("device deinit frees the device struct", TEST_TAG) {
     reset_fake();
-    i2c_bus_t bus = ready_bus();
+    i2c_bus_t* bus = ready_bus();
     const size_t before = heap_in_use();
 
     // Mute the driver layer logs so the loop does not flood the output.
     esp_log_level_set("i2c", ESP_LOG_NONE);
     for (int i = 0; i < LEAK_ITERATIONS; i++) {
         i2c_device_t* dev = NULL;
-        TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(&bus, 0x53, &dev));
+        TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(bus, 0x53, &dev));
         TEST_ASSERT_EQUAL(ESP_OK, i2c_device_deinit(&dev));
     }
     esp_log_level_set("i2c", ESP_LOG_INFO);
 
-    TEST_ASSERT_LESS_THAN_size_t(before + LEAK_ITERATIONS * sizeof(i2c_device_t) / 2, heap_in_use());
+    TEST_ASSERT_LESS_THAN_size_t(before + LEAK_LIMIT, heap_in_use());
+    release(bus, NULL);
 }
 
 TEST_CASE("device deinit rejects a second deinit without calling the driver again", TEST_TAG) {
     reset_fake();
-    i2c_bus_t bus = ready_bus();
+    i2c_bus_t* bus = ready_bus();
     i2c_device_t* dev = NULL;
-    TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(&bus, 0x53, &dev));
+    TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(bus, 0x53, &dev));
     TEST_ASSERT_EQUAL(ESP_OK, i2c_device_deinit(&dev));
 
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_STATE, i2c_device_deinit(&dev));
     TEST_ASSERT_EQUAL(1, rm_dev_calls);
+    release(bus, NULL);
 }
 
 TEST_CASE("device deinit returns the driver error, keeps the device unchanged and can be retried", TEST_TAG) {
@@ -560,18 +570,15 @@ TEST_CASE("device deinit returns the driver error, keeps the device unchanged an
 
     for (size_t i = 0; i < sizeof(errors) / sizeof(errors[0]); i++) {
         reset_fake();
-        i2c_bus_t bus = ready_bus();
+        i2c_bus_t* bus = ready_bus();
         i2c_device_t* dev = NULL;
-        TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(&bus, 0x53, &dev));
+        TEST_ASSERT_EQUAL(ESP_OK, i2c_device_init(bus, 0x53, &dev));
         i2c_device_t* const allocated = dev;
 
         rm_dev_result = errors[i];
         TEST_ASSERT_EQUAL(errors[i], i2c_device_deinit(&dev));
         TEST_ASSERT_EQUAL(1, rm_dev_calls);
         TEST_ASSERT_EQUAL_PTR(allocated, dev);
-        TEST_ASSERT_EQUAL_PTR(&bus, dev->bus);
-        TEST_ASSERT_EQUAL_HEX8(0x53, dev->addr);
-        TEST_ASSERT_EQUAL_PTR(&fake_dev_storage, dev->handle);
 
         rm_dev_result = ESP_OK;
         last_removed_handle = NULL;
@@ -579,6 +586,7 @@ TEST_CASE("device deinit returns the driver error, keeps the device unchanged an
         TEST_ASSERT_EQUAL(2, rm_dev_calls);
         TEST_ASSERT_EQUAL_PTR(&fake_dev_storage, last_removed_handle);
         TEST_ASSERT_NULL(dev);
+        release(bus, NULL);
     }
 }
 
@@ -591,77 +599,82 @@ TEST_CASE("transfers reject a null device", TEST_TAG) {
 
 TEST_CASE("transfers reject a null buffer", TEST_TAG) {
     reset_fake();
-    i2c_bus_t bus = ready_bus();
-    i2c_device_t dev = ready_device(&bus);
+    i2c_bus_t* bus = ready_bus();
+    i2c_device_t* dev = ready_device(bus);
 
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_write(&dev, NULL, 1));
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_read(&dev, NULL, 1));
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_write_timeout(&dev, NULL, 1, 10));
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_read_timeout(&dev, NULL, 1, 10));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_write(dev, NULL, 1));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_read(dev, NULL, 1));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_write_timeout(dev, NULL, 1, 10));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_read_timeout(dev, NULL, 1, 10));
     TEST_ASSERT_EQUAL(0, transmit_calls);
     TEST_ASSERT_EQUAL(0, receive_calls);
+    release(bus, dev);
 }
 
 TEST_CASE("transfers reject a zero length", TEST_TAG) {
     reset_fake();
-    i2c_bus_t bus = ready_bus();
-    i2c_device_t dev = ready_device(&bus);
+    i2c_bus_t* bus = ready_bus();
+    i2c_device_t* dev = ready_device(bus);
     uint8_t data = 0;
 
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_write(&dev, &data, 0));
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_read(&dev, &data, 0));
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_write_timeout(&dev, &data, 0, 10));
-    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_read_timeout(&dev, &data, 0, 10));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_write(dev, &data, 0));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_read(dev, &data, 0));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_write_timeout(dev, &data, 0, 10));
+    TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_read_timeout(dev, &data, 0, 10));
     TEST_ASSERT_EQUAL(0, transmit_calls);
     TEST_ASSERT_EQUAL(0, receive_calls);
+    release(bus, dev);
 }
 
 TEST_CASE("write passes the device handle, buffer and length and waits forever", TEST_TAG) {
     reset_fake();
-    i2c_bus_t bus = ready_bus();
-    i2c_device_t dev = ready_device(&bus);
+    i2c_bus_t* bus = ready_bus();
+    i2c_device_t* dev = ready_device(bus);
     const uint8_t data[] = {0x2D, 0x08, 0x00};
 
-    TEST_ASSERT_EQUAL(ESP_OK, i2c_write(&dev, data, sizeof(data)));
+    TEST_ASSERT_EQUAL(ESP_OK, i2c_write(dev, data, sizeof(data)));
     TEST_ASSERT_EQUAL(1, transmit_calls);
     TEST_ASSERT_EQUAL(0, receive_calls);
-    TEST_ASSERT_EQUAL_PTR(STORED_DEV_HANDLE, last_xfer_handle);
+    TEST_ASSERT_EQUAL_PTR(FAKE_DEV_HANDLE, last_xfer_handle);
     TEST_ASSERT_EQUAL_PTR(data, last_write_buffer);
     TEST_ASSERT_EQUAL_size_t(sizeof(data), last_xfer_size);
     TEST_ASSERT_EQUAL_INT(-1, last_xfer_timeout);
+    release(bus, dev);
 }
 
 TEST_CASE("read passes the device handle, buffer and length and waits forever", TEST_TAG) {
     reset_fake();
-    i2c_bus_t bus = ready_bus();
-    i2c_device_t dev = ready_device(&bus);
+    i2c_bus_t* bus = ready_bus();
+    i2c_device_t* dev = ready_device(bus);
     const uint8_t expected[] = {0x11, 0x22, 0x33};
     memcpy(read_response, expected, sizeof(expected));
     uint8_t data[3] = {0};
 
-    TEST_ASSERT_EQUAL(ESP_OK, i2c_read(&dev, data, sizeof(data)));
+    TEST_ASSERT_EQUAL(ESP_OK, i2c_read(dev, data, sizeof(data)));
     TEST_ASSERT_EQUAL(1, receive_calls);
     TEST_ASSERT_EQUAL(0, transmit_calls);
-    TEST_ASSERT_EQUAL_PTR(STORED_DEV_HANDLE, last_xfer_handle);
+    TEST_ASSERT_EQUAL_PTR(FAKE_DEV_HANDLE, last_xfer_handle);
     TEST_ASSERT_EQUAL_PTR(data, last_read_buffer);
     TEST_ASSERT_EQUAL_size_t(sizeof(data), last_xfer_size);
     TEST_ASSERT_EQUAL_INT(-1, last_xfer_timeout);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, data, sizeof(expected));
+    release(bus, dev);
 }
 
 TEST_CASE("timed transfers reject timeouts below -1 without calling the driver", TEST_TAG) {
     reset_fake();
-    i2c_bus_t bus = ready_bus();
-    i2c_device_t dev = ready_device(&bus);
+    i2c_bus_t* bus = ready_bus();
+    i2c_device_t* dev = ready_device(bus);
     uint8_t data = 0;
     const int timeouts[] = {-2, INT_MIN};
 
     for (size_t i = 0; i < sizeof(timeouts) / sizeof(timeouts[0]); i++) {
-        TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_write_timeout(&dev, &data, 1, timeouts[i]));
-        TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_read_timeout(&dev, &data, 1, timeouts[i]));
+        TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_write_timeout(dev, &data, 1, timeouts[i]));
+        TEST_ASSERT_EQUAL(ESP_ERR_INVALID_ARG, i2c_read_timeout(dev, &data, 1, timeouts[i]));
     }
     TEST_ASSERT_EQUAL(0, transmit_calls);
     TEST_ASSERT_EQUAL(0, receive_calls);
+    release(bus, dev);
 }
 
 TEST_CASE("timed transfers pass the timeout to the driver unchanged", TEST_TAG) {
@@ -670,13 +683,13 @@ TEST_CASE("timed transfers pass the timeout to the driver unchanged", TEST_TAG) 
 
     for (size_t i = 0; i < sizeof(timeouts) / sizeof(timeouts[0]); i++) {
         reset_fake();
-        i2c_bus_t bus = ready_bus();
-        i2c_device_t dev = ready_device(&bus);
+        i2c_bus_t* bus = ready_bus();
+        i2c_device_t* dev = ready_device(bus);
         uint8_t data[2] = {0};
 
-        TEST_ASSERT_EQUAL(ESP_OK, i2c_write_timeout(&dev, data, sizeof(data), timeouts[i]));
+        TEST_ASSERT_EQUAL(ESP_OK, i2c_write_timeout(dev, data, sizeof(data), timeouts[i]));
         TEST_ASSERT_EQUAL(1, transmit_calls);
-        TEST_ASSERT_EQUAL_PTR(STORED_DEV_HANDLE, last_xfer_handle);
+        TEST_ASSERT_EQUAL_PTR(FAKE_DEV_HANDLE, last_xfer_handle);
         TEST_ASSERT_EQUAL_PTR(data, last_write_buffer);
         TEST_ASSERT_EQUAL_size_t(sizeof(data), last_xfer_size);
         TEST_ASSERT_EQUAL_INT(timeouts[i], last_xfer_timeout);
@@ -684,13 +697,14 @@ TEST_CASE("timed transfers pass the timeout to the driver unchanged", TEST_TAG) 
         last_xfer_handle = NULL;
         last_xfer_size = 0;
         last_xfer_timeout = -2;
-        TEST_ASSERT_EQUAL(ESP_OK, i2c_read_timeout(&dev, data, sizeof(data), timeouts[i]));
+        TEST_ASSERT_EQUAL(ESP_OK, i2c_read_timeout(dev, data, sizeof(data), timeouts[i]));
         TEST_ASSERT_EQUAL(1, receive_calls);
         TEST_ASSERT_EQUAL(1, transmit_calls);
-        TEST_ASSERT_EQUAL_PTR(STORED_DEV_HANDLE, last_xfer_handle);
+        TEST_ASSERT_EQUAL_PTR(FAKE_DEV_HANDLE, last_xfer_handle);
         TEST_ASSERT_EQUAL_PTR(data, last_read_buffer);
         TEST_ASSERT_EQUAL_size_t(sizeof(data), last_xfer_size);
         TEST_ASSERT_EQUAL_INT(timeouts[i], last_xfer_timeout);
+        release(bus, dev);
     }
 }
 
@@ -701,17 +715,18 @@ TEST_CASE("transfers return driver errors unchanged", TEST_TAG) {
     for (size_t i = 0; i < sizeof(errors) / sizeof(errors[0]); i++) {
         reset_fake();
         transfer_result = errors[i];
-        i2c_bus_t bus = ready_bus();
-        i2c_device_t dev = ready_device(&bus);
+        i2c_bus_t* bus = ready_bus();
+        i2c_device_t* dev = ready_device(bus);
         uint8_t data = 0;
 
-        TEST_ASSERT_EQUAL(errors[i], i2c_write(&dev, &data, 1));
-        TEST_ASSERT_EQUAL(errors[i], i2c_read(&dev, &data, 1));
-        TEST_ASSERT_EQUAL(errors[i], i2c_write_timeout(&dev, &data, 1, 10));
-        TEST_ASSERT_EQUAL(errors[i], i2c_read_timeout(&dev, &data, 1, 10));
+        TEST_ASSERT_EQUAL(errors[i], i2c_write(dev, &data, 1));
+        TEST_ASSERT_EQUAL(errors[i], i2c_read(dev, &data, 1));
+        TEST_ASSERT_EQUAL(errors[i], i2c_write_timeout(dev, &data, 1, 10));
+        TEST_ASSERT_EQUAL(errors[i], i2c_read_timeout(dev, &data, 1, 10));
         // Errors are not retried inside the driver layer.
         TEST_ASSERT_EQUAL(2, transmit_calls);
         TEST_ASSERT_EQUAL(2, receive_calls);
+        release(bus, dev);
     }
 }
 
