@@ -5,7 +5,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_err.h"
 
@@ -26,17 +25,8 @@ typedef struct
     /** ESP-IDF bus handle used by the driver calls. */
     i2c_master_bus_handle_t handle;
 
-    /** Port number, copied from the hardware configuration. */
-    i2c_port_num_t port;
-
-    /** SDA GPIO, copied from the hardware configuration. */
-    gpio_num_t sda_gpio;
-
-    /** SCL GPIO, copied from the hardware configuration. */
-    gpio_num_t scl_gpio;
-
-    /** True after i2c_bus_init and false after i2c_bus_deinit. Calls on a bus that is not initialized return ESP_ERR_INVALID_STATE. */
-    bool initialized;
+    /** ID the bus was initialized with, used to look up its hardware configuration. */
+    i2c_bus_id_t id;
 } i2c_bus_t;
 
 /**
@@ -55,64 +45,69 @@ typedef struct
 } i2c_device_t;
 
 /**
- * @brief Initializes the bus identified by @p id, using the hardware configuration owned by the driver layer.
+ * @brief Allocates and initializes the bus identified by @p id, using the hardware configuration owned by the driver
+ * layer. Release it with i2c_bus_deinit().
  *
- * @param bus Output parameter that receives the initialized bus. Must not be null.
+ * @param bus Output parameter that receives the new bus. Must not be null. Unmodified on failure.
  * @param id Bus to initialize.
- * @return ESP_OK on success, ESP_ERR_INVALID_ARG on a null pointer or unknown ID, or an appropriate error code on failure.
+ * @return ESP_OK on success, ESP_ERR_INVALID_ARG on a null pointer or unknown ID, ESP_ERR_NO_MEM when allocation
+ * fails, or the driver error.
  */
-esp_err_t i2c_bus_init(i2c_bus_t* bus, i2c_bus_id_t id);
+esp_err_t i2c_bus_init(i2c_bus_t** bus, i2c_bus_id_t id);
 
 /**
- * @brief Releases the bus and its resources. All devices on the bus must be removed first.
+ * @brief Releases the bus, frees it and sets @p *bus to null. All devices on the bus must be removed first.
  *
- * @param bus Bus to release.
- * @return ESP_OK on success, ESP_ERR_INVALID_ARG on a null bus, ESP_ERR_INVALID_STATE when the bus is not initialized
- * or still has devices, or an appropriate error code on failure.
+ * @param bus Pointer to the bus to release.
+ * @return ESP_OK on success, ESP_ERR_INVALID_ARG on a null pointer, ESP_ERR_INVALID_STATE when @p *bus is null, or the
+ * driver error (for example when devices remain). On a driver error the bus is kept.
  */
-esp_err_t i2c_bus_deinit(i2c_bus_t* bus);
+esp_err_t i2c_bus_deinit(i2c_bus_t** bus);
 
 /**
- * @brief Registers the device at @p addr on the bus.
+ * @brief Allocates a device and registers it at @p addr on the bus, with the bus clock speed and ACK check enabled.
+ * Release it with i2c_device_deinit().
  *
- * @param bus Bus the device is connected to.
+ * @param bus Bus the device is connected to. Must not be null and must outlive the device.
  * @param addr 7-bit device address. Must be in the range 0x00 to 0x7F.
- * @param dev Output parameter that receives the initialized device. Must not be null.
+ * @param dev Output parameter that receives the new device. Must not be null. Unmodified on failure.
  * @return ESP_OK on success, ESP_ERR_INVALID_ARG on a null pointer or an address outside the 7-bit range,
- * ESP_ERR_INVALID_STATE when the bus is not initialized, or an appropriate error code on failure.
+ * ESP_ERR_NO_MEM when allocation fails, or the driver error.
  */
-esp_err_t i2c_device_init(i2c_bus_t* bus, uint8_t addr, i2c_device_t* dev);
+esp_err_t i2c_device_init(i2c_bus_t* bus, uint8_t addr, i2c_device_t** dev);
 
 /**
- * @brief Removes the device from the bus and releases its resources.
+ * @brief Removes the device from the bus, frees it and sets @p *dev to null.
  *
- * @param dev Device to remove.
- * @return ESP_OK on success, ESP_ERR_INVALID_ARG on a null device, ESP_ERR_INVALID_STATE when the bus is not
- * initialized, or an appropriate error code on failure.
+ * @param dev Pointer to the device to remove.
+ * @return ESP_OK on success, ESP_ERR_INVALID_ARG on a null pointer, ESP_ERR_INVALID_STATE when @p *dev is null, or the
+ * driver error. On a driver error the device is kept.
  */
-esp_err_t i2c_device_deinit(i2c_device_t* dev);
+esp_err_t i2c_device_deinit(i2c_device_t** dev);
 
 /**
- * @brief Writes @p len bytes to the device. Uses the default timeout (100 ms).
+ * @brief Writes @p len bytes to the device. Waits forever: the call blocks until the driver finishes the
+ * transaction. Use the _timeout variant to bound the wait.
  *
  * @param dev Target device.
  * @param data Bytes to write. Must not be null.
  * @param len Number of bytes to write. Must be greater than zero.
  * @return ESP_OK when the transaction completes, ESP_ERR_INVALID_ARG on invalid arguments,
- * ESP_ERR_INVALID_STATE when the bus is not initialized or has been deinitialized, ESP_ERR_TIMEOUT when the
- * device or bus does not respond in time, or ESP_FAIL when the device does not acknowledge or the bus reports an error.
+ * ESP_ERR_TIMEOUT when the device or bus does not respond in time, ESP_ERR_INVALID_RESPONSE when the device does not
+ * acknowledge, or any other ESP-IDF driver error, returned unchanged.
  */
 esp_err_t i2c_write(i2c_device_t* dev, const uint8_t* data, size_t len);
 
 /**
- * @brief Reads @p len bytes from the device. Uses the default timeout (100 ms).
+ * @brief Reads @p len bytes from the device. Waits forever: the call blocks until the driver finishes the
+ * transaction. Use the _timeout variant to bound the wait.
  *
  * @param dev Source device.
  * @param data Buffer that receives the bytes. Must not be null and must hold at least @p len bytes.
  * @param len Number of bytes to read. Must be greater than zero.
  * @return ESP_OK when the transaction completes, ESP_ERR_INVALID_ARG on invalid arguments,
- * ESP_ERR_INVALID_STATE when the bus is not initialized or has been deinitialized, ESP_ERR_TIMEOUT when the
- * device or bus does not respond in time, or ESP_FAIL when the device does not acknowledge or the bus reports an error.
+ * ESP_ERR_TIMEOUT when the device or bus does not respond in time, ESP_ERR_INVALID_RESPONSE when the device does not
+ * acknowledge, or any other ESP-IDF driver error, returned unchanged.
  */
 esp_err_t i2c_read(i2c_device_t* dev, uint8_t* data, size_t len);
 
@@ -122,10 +117,10 @@ esp_err_t i2c_read(i2c_device_t* dev, uint8_t* data, size_t len);
  * @param dev Target device.
  * @param data Bytes to write. Must not be null.
  * @param len Number of bytes to write. Must be greater than zero.
- * @param timeout_ms Maximum time to wait for the transaction, in milliseconds.
+ * @param timeout_ms Maximum time to wait for the transaction, in milliseconds. -1 waits forever; values below -1 are invalid.
  * @return Same error codes as i2c_write().
  */
-esp_err_t i2c_write_timeout(i2c_device_t* dev, const uint8_t* data, size_t len, uint32_t timeout_ms);
+esp_err_t i2c_write_timeout(i2c_device_t* dev, const uint8_t* data, size_t len, int timeout_ms);
 
 /**
  * @brief Reads @p len bytes from the device, failing after @p timeout_ms.
@@ -133,9 +128,9 @@ esp_err_t i2c_write_timeout(i2c_device_t* dev, const uint8_t* data, size_t len, 
  * @param dev Source device.
  * @param data Buffer that receives the bytes. Must not be null and must hold at least @p len bytes.
  * @param len Number of bytes to read. Must be greater than zero.
- * @param timeout_ms Maximum time to wait for the transaction, in milliseconds.
+ * @param timeout_ms Maximum time to wait for the transaction, in milliseconds. -1 waits forever; values below -1 are invalid.
  * @return Same error codes as i2c_read().
  */
-esp_err_t i2c_read_timeout(i2c_device_t* dev, uint8_t* data, size_t len, uint32_t timeout_ms);
+esp_err_t i2c_read_timeout(i2c_device_t* dev, uint8_t* data, size_t len, int timeout_ms);
 
 #endif
