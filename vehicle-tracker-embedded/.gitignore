@@ -5,3 +5,5 @@ managed_components/**
 build.clang
 dependencies.lock
 sdkconfig.old
+CMakeFiles
+.cmake
