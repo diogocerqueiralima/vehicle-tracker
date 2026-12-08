@@ -118,9 +118,11 @@ static const i2c_bus_config_t bus_configs[] = {
 
 ## Pull-up resistors
 
-SDA and SCL need pull-up resistors to 3.3 V. **The T-SIM7600G does not provide them:** on the [LilyGO ESP32 schematic](https://github.com/Xinyuan-LilyGO/LilyGo-Modem-Series/blob/main/schematic/esp32/T-SIM7600X-V1.3.pdf), the footprints for GPIO 21 (R9) and GPIO 22 (R10) are marked NC (not fitted). The driver also leaves the ESP32 internal pull-ups disabled, because they are too weak for a reliable bus at 400 kHz.
+SDA and SCL need pull-up resistors to 3.3 V.
 
-The pull-ups must therefore come from the connected modules or from external resistors. Check that at least one module on the bus has them fitted.
+**Test board:** the T-SIM7600G is the board used for testing, and it does not provide them. On the [LilyGO ESP32 schematic](https://github.com/Xinyuan-LilyGO/LilyGo-Modem-Series/blob/main/schematic/esp32/T-SIM7600X-V1.3.pdf), the footprints for GPIO 21 (R9) and GPIO 22 (R10) are marked NC (not fitted). The driver also leaves the ESP32 internal pull-ups disabled, because they are too weak for a reliable bus at 400 kHz.
+
+On this board the pull-ups must therefore come from the connected modules or from external resistors. Check that at least one module on the bus has them fitted.
 
 ## Devices
 
