@@ -73,3 +73,26 @@ esp_err_t i2c_bus_init(i2c_bus_t* bus, i2c_bus_id_t id)
     bus->initialized = true;
     return ESP_OK;
 }
+
+esp_err_t i2c_bus_deinit(i2c_bus_t* bus)
+{
+    // 1. Reject a null bus.
+    if (bus == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    // 2. Reject a bus that is not initialized, so the driver never receives a stale handle.
+    if (!bus->initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    // 3. Delete the ESP-IDF bus. On failure, keep the bus initialized so the call can be retried.
+    const esp_err_t err = i2c_del_master_bus(bus->handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    // 4. Mark the bus as not initialized and return success.
+    bus->initialized = false;
+    return ESP_OK;
+}
