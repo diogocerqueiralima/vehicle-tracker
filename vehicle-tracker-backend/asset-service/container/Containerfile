@@ -10,7 +10,7 @@ COPY schema /app/schema
 COPY error-common /app/error-common
 COPY api-common /app/api-common
 
-RUN mkdir -p ingestion-service identity-service events api-gateway
+RUN mkdir -p ingestion-service identity-service events api-gateway position-ingestion
 
 RUN ./gradlew :asset-service:bootJar --no-daemon
 

@@ -17,7 +17,7 @@ RUN keytool -importcert \
     -storepass changeit \
     -noprompt
 
-RUN mkdir -p ingestion-service events schema identity-service asset-service
+RUN mkdir -p ingestion-service events schema identity-service asset-service position-ingestion
 
 RUN ./gradlew :api-gateway:bootJar --no-daemon
 
