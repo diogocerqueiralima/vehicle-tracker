@@ -3,5 +3,6 @@ spring:
     name: position-ingestion
 
 ingestion:
+  mode: ${INGESTION_MODE:replay}
   replay:
     file: ${INGESTION_REPLAY_FILE}
