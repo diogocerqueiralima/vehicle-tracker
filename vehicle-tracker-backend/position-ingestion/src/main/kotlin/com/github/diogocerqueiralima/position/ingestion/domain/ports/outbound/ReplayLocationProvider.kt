@@ -10,6 +10,8 @@ interface ReplayLocationProvider {
 
     /**
      * Loads a list of locations for replaying the vehicle's path.
+     *
+     * @return a list of [Location] objects representing the vehicle's path
      */
     fun load(): List<Location>
 
