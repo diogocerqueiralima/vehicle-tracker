@@ -10,7 +10,7 @@ The simulated device publishes its location to:
 /devices/{device_id}/data/location
 ```
 
-`{device_id}` is the id of the simulated device (`FAKE_DEVICE_ID`). See [Configuration](configuration.md).
+`{device_id}` is the id of the simulated device (`INGESTION_DEVICE_ID`). See [Configuration](configuration.md).
 
 ## Data format
 

@@ -16,15 +16,15 @@ The module simulates a single device.
 
 | Variable | Description |
 |---|---|
-| `FAKE_DEVICE_ID` | Id of the simulated device. It is used in the topic the module publishes to. See [Publishing](publishing.md). |
+| `INGESTION_DEVICE_ID` | Id of the simulated device. It is used in the topic the module publishes to. See [Publishing](publishing.md). |
 
 ## Mode and frequency
 
 | Variable | Description | Default |
 |---|---|---|
-| `FAKE_MODE` | `replay` or `route`. See [Modes](modes.md). | `replay` |
-| `FAKE_REPORT_INTERVAL_SECONDS` | Interval between two reports. | `30` |
-| `FAKE_MAX_REPORTS` | Number of reports before the module stops. Empty means no limit. | empty |
+| `INGESTION_MODE` | `replay` or `route`, in lower or upper case. It sets the `ingestion.mode` property. Any other value stops the module at startup. See [Modes](modes.md). | `replay` |
+| `INGESTION_REPORT_INTERVAL_SECONDS` | Interval between two reports. | `30` |
+| `INGESTION_MAX_REPORTS` | Number of reports before the module stops. Empty means no limit. | empty |
 
 The default interval matches the default reporting interval of a moving device. See [Location Data](../../../vehicle-tracker-embedded/docs/data/location-data.md#location-data-reporting-frequency).
 
@@ -32,15 +32,15 @@ The default interval matches the default reporting interval of a moving device. 
 
 | Variable | Description | Default |
 |---|---|---|
-| `FAKE_LOCATIONS_FILE` | Path to the file with the locations to publish. See [Modes](modes.md). | none |
-| `FAKE_LOOP` | `true` to start again after the last location, `false` to stop. | `false` |
+| `INGESTION_REPLAY_FILE` | Path to the file with the locations to publish. It sets the `ingestion.replay.file` property. Required in replay mode. See [Modes](modes.md). | none |
+| `INGESTION_LOOP` | `true` to start again after the last location, `false` to stop. | `false` |
 
 ## Route mode
 
 | Variable | Description | Default |
 |---|---|---|
-| `FAKE_ROUTE_FILE` | Path to the file with the ordered waypoints. | none |
-| `FAKE_LOOP` | `true` to start again after the last waypoint, `false` to stop. Same variable as in replay mode. | `false` |
+| `INGESTION_ROUTE_FILE` | Path to the file with the ordered waypoints. | none |
+| `INGESTION_LOOP` | `true` to start again after the last waypoint, `false` to stop. Same variable as in replay mode. | `false` |
 
 The speed and the events are not environment variables. They are defined in the route file, so each part of the route can be different:
 
