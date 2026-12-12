@@ -1,7 +1,0 @@
-spring:
-  application:
-    name: fake-position-ingestion
-
-ingestion:
-  replay:
-    file: ${INGESTION_REPLAY_FILE}
