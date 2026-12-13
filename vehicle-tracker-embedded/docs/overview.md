@@ -1,6 +1,6 @@
 # Device Overview
 
-This document provides a high-level overview of the devices used in the vehicle-tracker system. Devices are responsible for tracking the location of vehicles and sending the data to the system.
+This document provides a high-level overview of the devices used in the vehicle-tracker system. Devices are responsible for tracking the position of vehicles and sending the data to the system.
 
 > **Note**: This system is still under development. More information may be added in the future.
 

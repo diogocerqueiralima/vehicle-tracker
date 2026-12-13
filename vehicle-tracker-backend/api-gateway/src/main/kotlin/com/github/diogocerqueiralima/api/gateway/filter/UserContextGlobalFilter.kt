@@ -67,7 +67,7 @@ class UserContextGlobalFilter : GlobalFilter, Ordered {
         )
 
         val enrichedRequest = exchange.request.mutate()
-            .header(ReservedHeaders.USER_ID, jwt.subject)
+            .header(ReservedHeaders.USER_ID, jwt.subject ?: "")
             .header(ReservedHeaders.USER_USERNAME, jwt.getClaimAsString("preferred_username") ?: "")
             .header(ReservedHeaders.USER_ROLES, roles)
             .build()

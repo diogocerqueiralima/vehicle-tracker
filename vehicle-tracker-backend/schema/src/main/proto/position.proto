@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package com.github.diogocerqueiralima.schema.proto;
+
+option java_multiple_files = true;
+
+// The position data a device reports, as described in vehicle-tracker-embedded/docs/data/position-data.md,
+// with the metadata described in vehicle-tracker-embedded/docs/data/overview.md.
+message Position {
+
+  // Numbers of removed fields, which must not be used again
+  reserved 3 to 6, 10 to 12, 14, 15;
+
+  // Metadata: time of the report in milliseconds since the epoch
+  int64 timestamp = 22;
+
+  // Decimal degrees
+  double latitude = 19;
+  // Decimal degrees
+  double longitude = 20;
+  // Meters above sea level
+  float altitude = 7;
+  // Knots
+  float speed = 8;
+  // Degrees over the ground, 0 is North and 90 is East
+  float heading = 9;
+  uint32 satellite_count = 13;
+  float hdop = 16;
+  float vdop = 18;
+  float pdop = 17;
+  FixType fix_type = 21;
+
+}
+
+enum FixType {
+  NO_FIX = 0;
+  FIX_2D = 1;
+  FIX_3D = 2;
+}

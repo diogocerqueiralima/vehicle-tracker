@@ -11,9 +11,9 @@ spring:
       ddl-auto: validate
   grpc:
     client:
-      channels:
+      channel:
         asset-service:
-          address: ${ASSET_SERVICE_GRPC_ADDRESS}
+          target: ${ASSET_SERVICE_GRPC_ADDRESS}
 
 keystore:
   pkcs11:

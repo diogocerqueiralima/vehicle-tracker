@@ -22,7 +22,7 @@ dependencies {
     implementation(libs.spring.boot.starter.web)
     implementation(libs.spring.boot.starter.data.jpa)
     implementation(libs.spring.boot.starter.validation)
-    implementation(libs.spring.boot.grpc)
+    implementation(libs.spring.boot.starter.grpc.client)
     implementation(libs.bouncy.castle.provider)
     implementation(libs.bouncy.castle.bcpkix)
     implementation(libs.postgresql)

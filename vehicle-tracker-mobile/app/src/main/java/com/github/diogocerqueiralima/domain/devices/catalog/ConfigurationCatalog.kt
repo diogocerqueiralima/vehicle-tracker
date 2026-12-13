@@ -112,7 +112,7 @@ object Catalog {
                     format = CharacteristicFormat.UINT32,
                     readable = true,
                     writable = true,
-                    description = "The frequency in seconds at which the device updates its GPS location."
+                    description = "The frequency in seconds at which the device updates its GPS position."
                 ),
                 CharacteristicSpec(
                     name = "gps_timeout",

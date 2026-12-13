@@ -1,6 +1,6 @@
 # Device Authentication Overview
 
-Devices are an important part of the vehicle tracking system. They are responsible for sending the location data to the server, which is then used to track the vehicle. To ensure that only authorized devices can send data to the server, we need to implement device authentication.
+Devices are an important part of the vehicle tracking system. They are responsible for sending the position data to the server, which is then used to track the vehicle. To ensure that only authorized devices can send data to the server, we need to implement device authentication.
 
 The devices send their data to the MQTT broker, which is responsible for authenticating the devices before allowing them to publish their data. This is possible by verifying if the certificate provided by the device is valid and has been issued by a trusted certificate authority (CA). The CA is responsible for issuing certificates to the devices, which can be used for authentication.
 

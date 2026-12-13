@@ -14,7 +14,7 @@ COPY error-common /app/error-common
 COPY api-common /app/api-common
 COPY tpm/pkcs11.cfg /app/pkcs11.cfg
 
-RUN mkdir -p ingestion-service asset-service events api-gateway
+RUN mkdir -p asset-service api-gateway position-ingestion
 
 RUN ./gradlew :identity-service:bootJar --no-daemon
 

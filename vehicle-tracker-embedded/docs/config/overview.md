@@ -1,6 +1,6 @@
 # Configuration
 
-Configuration is the set of values a device needs to work with the vehicle-tracker system, such as the MQTT broker it connects to, how often it updates its location, and the credentials it authenticates with. The device produces and publishes [reported data](../data/overview.md) continuously, while configuration comes from the mobile application over [BLE](../ble/overview.md) and rarely changes.
+Configuration is the set of values a device needs to work with the vehicle-tracker system, such as the MQTT broker it connects to, how often it updates its position, and the credentials it authenticates with. The device produces and publishes [reported data](../data/overview.md) continuously, while configuration comes from the mobile application over [BLE](../ble/overview.md) and rarely changes.
 
 Configuration has to survive reboots and power loss, so the device keeps it in non-volatile storage, using the [storage abstraction](../storage/overview.md) to persist each value. The storage partition is encrypted, which protects credentials and other sensitive settings at rest.
 
@@ -13,7 +13,7 @@ Configuration values are grouped into sections, one for each area of the device'
 | Section | Description | Document |
 |---|---|---|
 | **Connection** | MQTT connection settings, such as the broker URL, keep-alive interval, QoS level, and reconnect interval. | [Connection Configuration](connection.md) |
-| **GPS** | GPS behavior, such as the location update frequency, fix timeout, and fix strategy. | [GPS Configuration](gps.md) |
+| **GPS** | GPS behavior, such as the position update frequency, fix timeout, and fix strategy. | [GPS Configuration](gps.md) |
 | **Authentication** | Credentials used to connect to the MQTT broker, such as the device certificate and the trusted CA certificate. | [Authentication Configuration](authentication.md) |
 
 ## Default Values

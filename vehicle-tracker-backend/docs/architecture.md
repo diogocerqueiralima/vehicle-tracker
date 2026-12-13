@@ -26,38 +26,38 @@ This pattern applies to all data published by a device:
 - The Kafka key of every event is the `deviceId`. Kafka keeps the order of events within a partition, and events with the same key always go to the same partition. Keying by `deviceId` therefore keeps each device's events in the order they were produced.
 - The `eventId` (UUIDv7) is sent in a Kafka header. It correlates all the messages of the same event across the different topics.
 
-## Location Data Handling
+## Position Data Handling
 
-For the location data format, see [location-data.md](../../vehicle-tracker-embedded/docs/data/location-data.md) in the embedded docs.
+For the position data format, see [position-data.md](../../vehicle-tracker-embedded/docs/data/position-data.md) in the embedded docs.
 
-The devices report their location data in a Protobuf format over MQTT with mTLS for secure communication.
-The backend receives this data through the Ingestion Service and publishes it to the Location Processor through Kafka.
-The Location Processor processes the location data and publishes it to the Location Inserter, which inserts the processed data into the database.
+The devices report their position data in a Protobuf format over MQTT with mTLS for secure communication.
+The backend receives this data through the Ingestion Service and publishes it to the Position Processor through Kafka.
+The Position Processor processes the position data and publishes it to the Position Inserter, which inserts the processed data into the database.
 
 ```mermaid
 flowchart LR
-    D[Vehicle Device] -->|Protobuf location<br/>MQTT over mTLS| I[Ingestion Service]
+    D[Vehicle Device] -->|Protobuf position<br/>MQTT over mTLS| I[Ingestion Service]
     IS[Identity Service<br/>CA certificate] -.->|validates device certificate| I
-    I -->|LocationEvent| LP[Location Processor]
-    LP -->|Processed location| LI[Location Inserter]
+    I -->|PositionEvent| LP[Position Processor]
+    LP -->|Processed position| LI[Position Inserter]
 ```
 
 ### Topics
 
-The backend uses the following Kafka topics for location data processing.
+The backend uses the following Kafka topics for position data processing.
 
 
-| Topic                        | Producer           | Consumer           | Description                                                                                                                                                             |
-|------------------------------|--------------------|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| devices/{deviceId}/locations | Device             | Ingestion Service  | The device publishes its location data to this topic.                                                                                                                   |
-| vehicle_tracker.locations    | Ingestion Service  | Location Processor | The Ingestion Service publishes the location data to this topic for processing.                                                                                         |
-| vehicle_tracker.quality      | Location Processor | Location Inserter  | A 0 to 100 quality score per position.                                                                                  |
-| vehicle_tracker.position     | Location Processor | Location Inserter  | One event per position. Carries latitude and longitude (signed decimal degrees), speed, heading, and altitude when the fix has it (nullable, since 2D fixes have none). |
-| vehicle_tracker.trips        | Location Processor | Location Inserter  | Journey events for each trip.                                                                                                                                           |
+| Topic                               | Producer           | Consumer           | Description                                                                                                                                                             |
+|-------------------------------------|--------------------|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| /devices/{deviceId}/data/position   | Device             | Ingestion Service  | The device publishes its position data to this topic.                                                                                                                   |
+| vehicle_tracker.raw_positions       | Ingestion Service  | Position Processor | The Ingestion Service publishes the position data to this topic for processing.                                                                                         |
+| vehicle_tracker.quality             | Position Processor | Position Inserter  | A 0 to 100 quality score per position.                                                                                                                                  |
+| vehicle_tracker.processed_positions | Position Processor | Position Inserter  | One event per position. Carries latitude and longitude (signed decimal degrees), speed, heading, and altitude when the fix has it (nullable, since 2D fixes have none). |
+| vehicle_tracker.trips               | Position Processor | Position Inserter  | Journey events for each trip.                                                                                                                                           |
 
-#### vehicle_tracker.position
+#### vehicle_tracker.processed_positions
 
-One event per position. Published by the Location Processor.
+One event per position. Published by the Position Processor.
 
 | Field | Type | Description |
 |---|---|---|
@@ -69,7 +69,7 @@ One event per position. Published by the Location Processor.
 
 #### vehicle_tracker.quality
 
-One event per position. Published by the Location Processor.
+One event per position. Published by the Position Processor.
 
 | Field | Type | Description |
 |---|---|---|
@@ -77,7 +77,7 @@ One event per position. Published by the Location Processor.
 
 #### vehicle_tracker.trips
 
-Journey events. Published by the Location Processor.
+Journey events. Published by the Position Processor.
 
 | Field | Type | Description |
 |---|---|---|
@@ -90,4 +90,4 @@ Positions of a journey can be retrieved by their event ids, since UUIDv7 values 
 
 ## Open points
 
-- Retention period of the raw location messages.
+- Retention period of the raw position messages.

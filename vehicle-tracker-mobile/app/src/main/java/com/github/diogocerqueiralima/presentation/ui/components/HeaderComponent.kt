@@ -16,7 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.github.diogocerqueiralima.presentation.ui.icons.LocationIcon
+import com.github.diogocerqueiralima.presentation.ui.icons.PositionIcon
 import com.github.diogocerqueiralima.presentation.ui.theme.VehicleTrackerMobileTheme
 
 @Composable
@@ -77,7 +77,7 @@ fun HeaderComponent(
 fun HeaderComponentPreview() {
     VehicleTrackerMobileTheme(darkTheme = true) {
         HeaderComponent(
-            icon = { LocationIcon() },
+            icon = { PositionIcon() },
             title = "Os meus carros",
             description = "10 veículos"
         )

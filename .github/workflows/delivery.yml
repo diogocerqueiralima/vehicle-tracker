@@ -78,7 +78,7 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
           REBUILD_ALL: ${{ inputs.rebuild_all }}
         run: |
-          services=$(bash .github/scripts/changed-images.sh ingestion-service asset-service api-gateway identity-service)
+          services=$(bash .github/scripts/changed-images.sh asset-service api-gateway identity-service)
           echo "Images to build: ${services:-none}"
           echo "services=$services" >> "$GITHUB_OUTPUT"
 

@@ -1,6 +1,6 @@
 # VEHICLE TRACKER
 
-Vehicle Tracker is a comprehensive application designed to monitor and manage vehicle locations in real-time.
+Vehicle Tracker is a comprehensive application designed to monitor and manage vehicle positions in real-time.
 It provides features such as live tracking, route history, geofencing, alerts for unauthorized movements and more.
 
 ## The Main Goal
@@ -56,7 +56,7 @@ flowchart LR
     RP -->|MQTT| M
 
     M -->|Protobuf messages| I
-    I -->|location events| K
+    I -->|position events| K
     K -->|events| D
 
     D --> DB
