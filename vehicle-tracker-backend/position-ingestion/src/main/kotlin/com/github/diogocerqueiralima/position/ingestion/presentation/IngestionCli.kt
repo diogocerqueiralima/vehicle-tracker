@@ -1,6 +1,6 @@
 package com.github.diogocerqueiralima.position.ingestion.presentation
 
-import com.github.diogocerqueiralima.position.ingestion.domain.ports.inbound.IngestionUseCase
+import com.github.diogocerqueiralima.position.ingestion.domain.ports.inbound.PositionIngestionUseCase
 import org.springframework.boot.CommandLineRunner
 import org.springframework.stereotype.Component
 
@@ -9,10 +9,10 @@ import org.springframework.stereotype.Component
  * for the position ingestion application.
  */
 @Component
-class IngestionCli(private val ingestionUseCase: IngestionUseCase) : CommandLineRunner {
+class IngestionCli(private val positionIngestionUseCase: PositionIngestionUseCase) : CommandLineRunner {
 
     override fun run(vararg args: String) {
-        ingestionUseCase.start()
+        positionIngestionUseCase.start()
     }
 
 }

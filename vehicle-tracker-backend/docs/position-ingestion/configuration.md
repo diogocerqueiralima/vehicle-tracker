@@ -1,6 +1,6 @@
 # Configuration
 
-The module is configured through environment variables, like the ingestion service. The names below for the broker settings are the same ones the ingestion service uses, except `MQTT_CLIENT_ID`, which only this module has. `MQTT_TOPIC` is the topic to publish to here, and the topic to subscribe to in the ingestion service.
+The module is configured through environment variables, like the other backend modules. `MQTT_TOPIC` is the topic to publish to.
 
 ## Broker
 
@@ -21,7 +21,6 @@ The module simulates a single device, identified by the topic in `MQTT_TOPIC`. O
 |---|---|---|
 | `INGESTION_MODE` | `replay` or `route`, in lower or upper case. It sets the `ingestion.mode` property. Any other value stops the module at startup. See [Modes](modes.md). | `replay` |
 | `INGESTION_REPORT_INTERVAL_SECONDS` | Interval between two reports. | `30` |
-| `INGESTION_MAX_REPORTS` | Number of reports before the module stops. Empty means no limit. | empty |
 
 The default interval matches the default reporting interval of a moving device. See [Position Data](../../../vehicle-tracker-embedded/docs/data/position-data.md#position-data-reporting-frequency).
 

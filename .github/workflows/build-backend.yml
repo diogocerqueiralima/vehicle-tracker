@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [ingestion-service, asset-service, api-gateway, identity-service]
+        service: [asset-service, api-gateway, identity-service]
     steps:
       - uses: actions/checkout@v4
       - name: Build ${{ matrix.service }} image

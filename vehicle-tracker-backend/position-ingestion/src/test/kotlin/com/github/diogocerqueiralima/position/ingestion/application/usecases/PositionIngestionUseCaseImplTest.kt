@@ -17,7 +17,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.measureTime
 
-class IngestionUseCaseImplTest {
+class PositionIngestionUseCaseImplTest {
 
     private val positions =
         ReplayPositionProviderImpl(jacksonObjectMapper(), ClassPathResource("replay.json")).load()
@@ -41,7 +41,7 @@ class IngestionUseCaseImplTest {
     @Test
     fun `publishes every report in order and returns after the last one`() {
 
-        val useCase = IngestionUseCaseImpl(source(reports(50.milliseconds)), publisher { published += it })
+        val useCase = PositionIngestionUseCaseImpl(source(reports(50.milliseconds)), publisher { published += it })
 
         val elapsed = measureTime { useCase.start() }
 
@@ -55,7 +55,7 @@ class IngestionUseCaseImplTest {
 
         var attempts = 0
 
-        val useCase = IngestionUseCaseImpl(
+        val useCase = PositionIngestionUseCaseImpl(
             source(reports()),
             publisher { if (attempts++ == 0) throw OperationFailedException("broker down") else published += it }
         )
@@ -70,7 +70,7 @@ class IngestionUseCaseImplTest {
 
         val failing = sequence<Report> { error("broken source") }
 
-        val useCase = IngestionUseCaseImpl(source(failing), publisher { published += it })
+        val useCase = PositionIngestionUseCaseImpl(source(failing), publisher { published += it })
 
         assertFails { useCase.start() }
     }

@@ -23,4 +23,3 @@ Each report carries the metadata described in [Reported Data](../../../vehicle-t
 | Attribute | How the module sets it |
 |---|---|
 | `timestamp` | Milliseconds since the epoch. It is the simulated clock, so it advances by the reporting interval between two reports. |
-| `schema_version` | The version of the data schema the module was built with. |

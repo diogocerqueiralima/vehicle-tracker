@@ -14,7 +14,7 @@ The module connects to an MQTT broker and publishes position reports for one sim
 ## Where it fits
 
 ```
-position-ingestion -> MQTT broker -> ingestion-service -> RabbitMQ -> domain services
+position-ingestion -> MQTT broker -> backend
 ```
 
 The backend cannot tell the simulated reports from real ones, because they use the same topic and format. See [Publishing](publishing.md).

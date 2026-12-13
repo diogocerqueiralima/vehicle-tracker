@@ -33,7 +33,7 @@ class PositionPublisherImpl(
             channel.send(MessageBuilder.withPayload(payload).build())
         } catch (e: MessagingException) {
             throw OperationFailedException(
-                "Failed to publish position $position with timestamp ${timestamp.toEpochMilli()}" +
+                "Failed to publish position $position with timestamp ${timestamp.toEpochMilli()} " +
                 "to MQTT topic ${mqtt.topic}", e
             )
         }

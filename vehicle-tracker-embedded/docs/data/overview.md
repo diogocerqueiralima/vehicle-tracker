@@ -17,7 +17,6 @@ Each section provides a comprehensive overview of the reported data, including t
 Each reported data object includes metadata that provides additional context about the data being reported. The metadata includes the following attributes:
 
 - `timestamp`: The time at which the data was reported in milliseconds since the epoch (January 1, 1970).
-- `schema_version`: The version of the data schema being used, which helps ensure compatibility between the device and the data processing system.
 
 ## How the device reports data
 

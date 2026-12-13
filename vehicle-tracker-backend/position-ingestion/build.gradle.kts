@@ -20,6 +20,8 @@ dependencies {
     implementation(libs.jackson.module.kotlin)
     implementation(libs.kotlinx.coroutines.core)
     testImplementation(kotlin("test"))
+    testImplementation(libs.testcontainers.junit.jupiter)
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 kotlin {
