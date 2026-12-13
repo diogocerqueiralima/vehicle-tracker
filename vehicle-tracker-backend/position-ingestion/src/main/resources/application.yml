@@ -2,6 +2,12 @@ spring:
   application:
     name: position-ingestion
 
+mqtt:
+  url: ${MQTT_URL}
+  client-id: ${MQTT_CLIENT_ID:}
+  topic: ${MQTT_TOPIC:}
+  certificate: ${MQTT_CERTIFICATE_PATH:}
+
 ingestion:
   mode: ${INGESTION_MODE:replay}
   report-interval: ${INGESTION_REPORT_INTERVAL_SECONDS:30}s

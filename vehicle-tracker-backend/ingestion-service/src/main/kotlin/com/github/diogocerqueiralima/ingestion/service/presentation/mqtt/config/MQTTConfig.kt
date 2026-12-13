@@ -1,25 +1,28 @@
 package com.github.diogocerqueiralima.ingestion.service.presentation.mqtt.config
 
-import org.eclipse.paho.client.mqttv3.MqttConnectOptions
+import com.hivemq.client.mqtt.datatypes.MqttQos
+import com.hivemq.client.mqtt.lifecycle.MqttDisconnectSource
+import com.hivemq.client.mqtt.mqtt5.Mqtt5Client
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.integration.channel.PublishSubscribeChannel
 import org.springframework.integration.core.MessageProducer
-import org.springframework.integration.mqtt.core.DefaultMqttPahoClientFactory
-import org.springframework.integration.mqtt.core.MqttPahoClientFactory
-import org.springframework.integration.mqtt.inbound.MqttPahoMessageDrivenChannelAdapter
-import org.springframework.integration.mqtt.support.DefaultPahoMessageConverter
+import org.springframework.integration.mqtt.client.core.Mqtt5ClientManager
+import org.springframework.integration.mqtt.client.inbound.Mqtt5MessageDrivenChannelAdapter
 import org.springframework.messaging.MessageChannel
 import java.io.FileInputStream
+import java.net.URI
 import java.security.KeyStore
 import java.util.UUID
 import javax.net.ssl.KeyManagerFactory
-import javax.net.ssl.SSLContext
+
+private val log = LoggerFactory.getLogger(MQTTConfig::class.java)
 
 /**
  * Configuration class for MQTT integration.
- * This class sets up the MQTT client factory, message channel, and message producer.
+ * This class sets up the MQTT client manager, message channel, and message producer.
  */
 @Configuration
 class MQTTConfig(
@@ -29,30 +32,36 @@ class MQTTConfig(
     @Value("\${mqtt.topic}") private val mqttTopic: String
 ) {
 
+    /**
+     * The owner of the MQTT client. It connects when the application starts and disconnects when it stops,
+     * and the client reconnects by itself if the connection is lost.
+     *
+     * @return the client manager
+     */
     @Bean
-    fun mqttClientFactory(): MqttPahoClientFactory {
+    fun mqttClientManager(): Mqtt5ClientManager {
 
-        val password = certificatePassword.toCharArray()
+        val url = URI(mqttUrl)
 
-        // 1. Load the client certificate keystore
-        val keyStore = KeyStore.getInstance("PKCS12")
-        FileInputStream(certificate).use { keyStore.load(it, password) }
+        require(url.host != null && url.port > 0) { "MQTT_URL must have a host and a port, but was '$mqttUrl'" }
 
-        // 2. Build the TLS context from it
-        val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
-        kmf.init(keyStore, password)
+        val builder = Mqtt5Client.builder()
+            .identifier("ingestion-${UUID.randomUUID()}")
+            .serverHost(url.host)
+            .serverPort(url.port)
+            .automaticReconnectWithDefaultConfig()
+            .addDisconnectedListener { context ->
+                // Disconnecting on shutdown is not an error
+                if (context.source != MqttDisconnectSource.USER) {
+                    log.error("Not connected to the broker", context.cause)
+                }
+            }
 
-        val sslContext = SSLContext.getInstance("TLSv1.2")
-        sslContext.init(kmf.keyManagers, null, null)
-
-        // 3. Configure the connection options
-        val options = MqttConnectOptions().apply {
-            socketFactory = sslContext.socketFactory
-            serverURIs = arrayOf(mqttUrl)
-            isAutomaticReconnect = true
+        if (url.scheme == "ssl") {
+            builder.sslConfig().keyManagerFactory(keyManagerFactory()).applySslConfig()
         }
 
-        return DefaultMqttPahoClientFactory().apply { connectionOptions = options }
+        return Mqtt5ClientManager(builder.buildBlocking().config)
     }
 
     /**
@@ -64,26 +73,33 @@ class MQTTConfig(
     fun mqttInputChannel(): MessageChannel = PublishSubscribeChannel()
 
     /**
-     * The message producer that will connect to the MQTT broker and subscribe to the topic.
+     * The message producer that subscribes to the topic once the client is connected.
      * This is called a producer because it produces messages to the MessageChannel.
      *
-     * @param mqttClientFactory the factory used to create the MQTT client
+     * @param mqttClientManager the owner of the MQTT client
      * @param mqttInputChannel the channel on which the messages will be sent
      * @return the message producer
      */
     @Bean
-    fun inbound(mqttClientFactory: MqttPahoClientFactory, mqttInputChannel: MessageChannel): MessageProducer {
-
-        val clientId = "ingestion-${UUID.randomUUID()}"
-
-        val converter = DefaultPahoMessageConverter().apply { setPayloadAsBytes(true) }
-
-        return MqttPahoMessageDrivenChannelAdapter(clientId, mqttClientFactory, mqttTopic).apply {
-            setConverter(converter)
-            setCompletionTimeout(5000)
-            setQos(0)
+    fun inbound(mqttClientManager: Mqtt5ClientManager, mqttInputChannel: MessageChannel): MessageProducer =
+        Mqtt5MessageDrivenChannelAdapter(mqttClientManager, mqttTopic).apply {
+            setPayloadType(ByteArray::class.java)
+            setQos(MqttQos.AT_MOST_ONCE)
             setOutputChannel(mqttInputChannel)
         }
+
+    /**
+     * The key manager that presents the client certificate.
+     */
+    private fun keyManagerFactory(): KeyManagerFactory {
+
+        val password = certificatePassword.toCharArray()
+
+        val keyStore = KeyStore.getInstance("PKCS12")
+        FileInputStream(certificate).use { keyStore.load(it, password) }
+
+        return KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+            .apply { init(keyStore, password) }
     }
 
 }

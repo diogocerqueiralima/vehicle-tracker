@@ -14,7 +14,7 @@ repositories {
 
 dependencies {
 
-    implementation(libs.spring.boot.starter.amqp)
+    implementation(libs.spring.boot.starter.rabbitmq)
     implementation(libs.jackson.core)
     implementation(libs.jackson.databind)
     api(libs.jackson.module.kotlin)

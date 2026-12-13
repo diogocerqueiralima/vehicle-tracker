@@ -18,7 +18,7 @@ dependencies {
     implementation(project(":schema"))
     implementation(project(":error-common"))
     implementation(project(":api-common"))
-    implementation(libs.spring.boot.grpc)
+    implementation(libs.spring.boot.starter.grpc.server)
     implementation(libs.spring.boot.starter)
     implementation(libs.spring.boot.starter.web)
     implementation(libs.spring.boot.starter.actuator)

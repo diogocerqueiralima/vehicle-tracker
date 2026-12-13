@@ -10,7 +10,7 @@ The simulated device publishes its position to:
 /devices/{device_id}/data/position
 ```
 
-`{device_id}` is the id of the simulated device (`INGESTION_DEVICE_ID`). See [Configuration](configuration.md).
+`{device_id}` is the id of the simulated device. The topic is set with `MQTT_TOPIC`. See [Configuration](configuration.md).
 
 ## Data format
 

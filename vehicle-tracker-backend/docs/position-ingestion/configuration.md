@@ -1,22 +1,19 @@
 # Configuration
 
-The module is configured through environment variables, like the ingestion service. The names below for the broker settings are the same ones the ingestion service uses.
+The module is configured through environment variables, like the ingestion service. The names below for the broker settings are the same ones the ingestion service uses, except `MQTT_CLIENT_ID`, which only this module has. `MQTT_TOPIC` is the topic to publish to here, and the topic to subscribe to in the ingestion service.
 
 ## Broker
 
 | Variable | Description |
 |---|---|
-| `MQTT_URL` | URL of the MQTT broker. |
-| `MQTT_CERTIFICATE_PATH` | Path to the client certificate (PKCS12). |
-| `MQTT_CERTIFICATE_PASSWORD` | Password of the client certificate. |
+| `MQTT_URL` | URL of the MQTT broker, such as `tcp://localhost:1883` or `ssl://localhost:8883`. |
+| `MQTT_CLIENT_ID` | Id of the module on the broker. Required. It must be unique, since the broker disconnects the client already using it. |
+| `MQTT_TOPIC` | Topic to publish to, such as `/devices/{device_id}/data/position`. Required. |
+| `MQTT_CERTIFICATE_PATH` | Path to the client certificate (PKCS12, without password). Required for `ssl://` URLs. |
 
 ## Simulated device
 
-The module simulates a single device.
-
-| Variable | Description |
-|---|---|
-| `INGESTION_DEVICE_ID` | Id of the simulated device. It is used in the topic the module publishes to. See [Publishing](publishing.md). |
+The module simulates a single device, identified by the topic in `MQTT_TOPIC`. Over `ssl://`, the broker takes the common name (CN) of the client certificate as the username and only allows the topic of that device, so the id in the topic must be the CN.
 
 ## Mode and frequency
 

@@ -13,8 +13,12 @@ repositories {
 }
 
 dependencies {
+    implementation(project(":schema"))
+    implementation(project(":error-common"))
     implementation(libs.spring.boot.starter)
+    implementation(libs.spring.integration.mqtt.client)
     implementation(libs.jackson.module.kotlin)
+    implementation(libs.kotlinx.coroutines.core)
     testImplementation(kotlin("test"))
 }
 

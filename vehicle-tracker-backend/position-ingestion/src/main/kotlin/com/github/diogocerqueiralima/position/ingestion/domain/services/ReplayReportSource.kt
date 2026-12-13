@@ -29,7 +29,6 @@ class ReplayReportSource(
 
         val ordered = if (loop) generateSequence { positions }.flatten() else positions.asSequence()
 
-        // The first report has no previous one, so it is not delayed
         return ordered.mapIndexed { index, position ->
             Report(position, if (index == 0) Duration.ZERO else interval)
         }

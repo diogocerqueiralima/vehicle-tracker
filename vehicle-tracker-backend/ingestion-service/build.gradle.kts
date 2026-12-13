@@ -18,9 +18,8 @@ dependencies {
     implementation(project(":schema"))
     implementation(libs.spring.boot.starter)
     implementation(libs.spring.boot.starter.validation)
-    implementation(libs.spring.boot.starter.amqp)
-    implementation(libs.spring.integration.mqtt)
-    implementation(libs.paho.client.mqttv3)
+    implementation(libs.spring.boot.starter.rabbitmq)
+    implementation(libs.spring.integration.mqtt.client)
     implementation(libs.protobuf.kotlin)
     implementation(libs.kotlin.reflect)
 

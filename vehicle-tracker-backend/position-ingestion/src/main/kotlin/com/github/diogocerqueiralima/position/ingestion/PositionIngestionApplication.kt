@@ -9,5 +9,5 @@ import org.springframework.boot.runApplication
 class PositionIngestionApplication
 
 fun main(args: Array<String>) {
-    runApplication<PositionIngestionApplication>(*args)
+    runApplication<PositionIngestionApplication>(*args).close()
 }
