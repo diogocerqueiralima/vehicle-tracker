@@ -20,9 +20,6 @@ import com.github.diogocerqueiralima.schema.proto.Position as PositionMessage
 private const val MQTT_PORT = 1883
 private const val TOPIC = "devices/integration-test/position"
 
-/**
- * Runs the whole application in replay mode against a real MQTT broker.
- */
 @Testcontainers
 class PositionIngestionUseCaseIT {
 
