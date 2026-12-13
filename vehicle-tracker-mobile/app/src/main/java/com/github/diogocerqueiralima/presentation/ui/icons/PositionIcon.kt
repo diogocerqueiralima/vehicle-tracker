@@ -15,11 +15,11 @@ import androidx.compose.ui.unit.dp
 import com.github.diogocerqueiralima.presentation.ui.theme.VehicleTrackerMobileTheme
 
 @Composable
-fun LocationIcon(modifier: Modifier = Modifier) {
+fun PositionIcon(modifier: Modifier = Modifier) {
 
     Icon(
         imageVector = Icons.Filled.LocationOn,
-        contentDescription = "Location Icon",
+        contentDescription = "Position Icon",
         tint = MaterialTheme.colorScheme.onPrimary,
         modifier = modifier
             .background(
@@ -34,8 +34,8 @@ fun LocationIcon(modifier: Modifier = Modifier) {
 
 @Composable
 @Preview
-fun LocationIconPreview() {
+fun PositionIconPreview() {
     VehicleTrackerMobileTheme {
-        LocationIcon()
+        PositionIcon()
     }
 }

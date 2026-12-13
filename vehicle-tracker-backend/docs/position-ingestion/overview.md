@@ -1,14 +1,14 @@
 # Position Ingestion
 
-The position-ingestion module simulates a device reporting GPS location data over MQTT. It lets the backend be developed and tested without real hardware.
+The position-ingestion module simulates a device reporting GPS position data over MQTT. It lets the backend be developed and tested without real hardware.
 
 > **Warning**: This module is for **development and testing only**. It must **never run in production**. It publishes fake positions on the same topic a real device uses, so running it against a production broker would mix invented data with real vehicle data and could trigger false alerts or corrupt history.
 
 ## What it does
 
-The module connects to an MQTT broker and publishes location reports for one simulated device. It supports two modes:
+The module connects to an MQTT broker and publishes position reports for one simulated device. It supports two modes:
 
-- **Replay**: unrelated locations read from a file that we produce. See [Modes](modes.md).
+- **Replay**: unrelated positions read from a file that we produce. See [Modes](modes.md).
 - **Route**: a vehicle moving along a route, from the first waypoint to the last. See [Modes](modes.md).
 
 ## Where it fits

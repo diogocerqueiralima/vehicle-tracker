@@ -4,7 +4,7 @@ package com.github.diogocerqueiralima.schema.proto;
 
 option java_multiple_files = true;
 
-message Location {
+message Position {
 
   string latitude = 3;
   Hemisphere latitude_hemisphere = 4;

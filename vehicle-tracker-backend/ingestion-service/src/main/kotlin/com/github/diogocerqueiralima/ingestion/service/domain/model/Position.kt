@@ -3,7 +3,7 @@ package com.github.diogocerqueiralima.ingestion.service.domain.model
 import java.time.Instant
 import java.util.UUID
 
-data class Location(
+data class Position(
     val timestamp: Instant,
     val latitude: Double,
     val longitude: Double,

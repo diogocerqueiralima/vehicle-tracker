@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">MyTracker</string>
     <string name="welcome_message_title">Track your vehicles in real-time</string>
-    <string name="welcome_message_subtitle">Monitor the location of your vehicles with ease and efficiency.</string>
+    <string name="welcome_message_subtitle">Monitor the position of your vehicles with ease and efficiency.</string>
     <string name="get_started_button_label">Enter the platform</string>
     <string name="getting_ready_title">We\'re getting everything ready…</string>
     <string name="please_wait_subtitle">Please wait a moment.</string>

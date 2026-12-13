@@ -4,7 +4,7 @@ The data reported by the device is organized into a hierarchical structure of ob
 
 You can see the different reported data in the following sections:
 
-- [Location Data](location-data.md): Information about the device's location
+- [Position Data](position-data.md): Information about the device's position
 - [Network Data](network-data.md): Details about the device's network connectivity
 - [Status Data](status-data.md): Information about the device's performance and operational status
 
@@ -27,7 +27,7 @@ Each device has a MQTT Topic that it uses to report data. The topic is structure
 /devices/{device_id}/data/{data_type}
 ```
 
-Only the device with the specified `{device_id}` can publish data to this topic. The `{data_type}` specifies the type of data being reported, such as location, network, or status.
+Only the device with the specified `{device_id}` can publish data to this topic. The `{data_type}` specifies the type of data being reported, such as position, network, or status.
 
 ## Data Format
 

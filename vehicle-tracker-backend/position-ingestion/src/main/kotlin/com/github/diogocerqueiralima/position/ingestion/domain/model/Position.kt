@@ -1,8 +1,8 @@
 package com.github.diogocerqueiralima.position.ingestion.domain.model
 
 /**
- * A location reported by the simulated device.
- * It has no timestamp, because that is set from the simulated clock when the location is published.
+ * A position reported by the simulated device.
+ * It has no timestamp, because that is set from the simulated clock when the position is published.
  *
  * @property latitude latitude in decimal degrees, between -90 and 90
  * @property longitude longitude in decimal degrees, between -180 and 180
@@ -16,7 +16,7 @@ package com.github.diogocerqueiralima.position.ingestion.domain.model
  * @property fixType type of GPS fix
  * @throws IllegalArgumentException if the latitude or the longitude is out of range
  */
-data class Location(
+data class Position(
     val latitude: Double,
     val longitude: Double,
     val altitude: Double,

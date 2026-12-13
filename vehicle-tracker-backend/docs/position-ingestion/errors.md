@@ -2,7 +2,7 @@
 
 ## Invalid configuration
 
-The configuration is validated when the module starts. If a value is missing or invalid, for example a locations file or a route file that does not exist, a location with a latitude outside the range of -90 to 90, or a route event with an unknown type, a waypoint index outside the route or on the last waypoint, two events on the same waypoint, a negative duration, or a waypoint without `speed_knots` or with a speed that is not positive, the module logs which setting is wrong and exits with a non-zero code. No report is published.
+The configuration is validated when the module starts. If a value is missing or invalid, for example a positions file or a route file that does not exist, a position with a latitude outside the range of -90 to 90, or a route event with an unknown type, a waypoint index outside the route or on the last waypoint, two events on the same waypoint, a negative duration, or a waypoint without `speed_knots` or with a speed that is not positive, the module logs which setting is wrong and exits with a non-zero code. No report is published.
 
 ## Broker errors
 

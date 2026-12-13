@@ -4,15 +4,15 @@ The module has two modes that decide how positions are produced. The mode is set
 
 ## Replay
 
-The module does not generate positions. It publishes the locations listed in a file that we produce ourselves.
+The module does not generate positions. It publishes the positions listed in a file that we produce ourselves.
 
-- The file is a JSON array of locations. Each location has the attributes in [Location Data](../../../vehicle-tracker-embedded/docs/data/location-data.md), such as `latitude`, `longitude`, `altitude`, `speed`, `heading` and `fix_type`.
-- The module publishes one location per reporting interval, in the order of the file. The report `timestamp` is set by the module from the simulated clock, as described in [Publishing](publishing.md).
-- When the last location is published, the module stops, or starts again from the first location, depending on the configuration.
+- The file is a JSON array of positions. Each position has the attributes in [Position Data](../../../vehicle-tracker-embedded/docs/data/position-data.md), such as `latitude`, `longitude`, `altitude`, `speed`, `heading` and `fix_type`.
+- The module publishes one position per reporting interval, in the order of the file. The report `timestamp` is set by the module from the simulated clock, as described in [Publishing](publishing.md).
+- When the last position is published, the module stops, or starts again from the first position, depending on the configuration.
 
-The locations have no relation to each other, so this mode is not for tracking a vehicle. It is for publishing known values, for example to test one specific location, the edges of the valid ranges, or a large number of reports. Because the file is fixed, every run publishes the same data.
+The positions have no relation to each other, so this mode is not for tracking a vehicle. It is for publishing known values, for example to test one specific position, the edges of the valid ranges, or a large number of reports. Because the file is fixed, every run publishes the same data.
 
-See [replay.json](examples/replay.json) for an example. It has a normal location, a moving one, a weak 2D fix and a `NO_FIX` location. The `timestamp` is not in the file, because the module sets it.
+See [replay.json](examples/replay.json) for an example. It has a normal position, a moving one, a weak 2D fix and a `NO_FIX` position. The `timestamp` is not in the file, because the module sets it.
 
 ## Route
 

@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Size
 import java.util.UUID
 
 /**
- * Command to receive location data.
+ * Command to receive position data.
  * All the adapters must provide these data.
  * The data should be in NMEA format.
  *
@@ -18,7 +18,7 @@ import java.util.UUID
  * @property course in degrees
  * @property deviceId unique identifier of the device
  */
-data class ReceiveLocationCommand(
+data class ReceivePositionCommand(
     val time: Double,
     val date: Int,
     @get:NotBlank val latitude: String,

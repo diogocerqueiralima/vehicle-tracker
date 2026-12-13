@@ -8,8 +8,8 @@ spring:
     password: ${RABBITMQ_PASSWORD}
 
 queues:
-  location:
-    name: ${LOCATION_QUEUE_NAME}
+  position:
+    name: ${POSITION_QUEUE_NAME}
 
 mqtt:
   url: ${MQTT_URL}

@@ -1,9 +1,9 @@
-package com.github.diogocerqueiralima.asset.service.location
+package com.github.diogocerqueiralima.asset.service.position
 
 import java.time.Instant
 import java.util.UUID
 
-data class ReceiveLocationEvent(
+data class ReceivePositionEvent(
     val timestamp: Instant,
     val latitude: Double,
     val longitude: Double,

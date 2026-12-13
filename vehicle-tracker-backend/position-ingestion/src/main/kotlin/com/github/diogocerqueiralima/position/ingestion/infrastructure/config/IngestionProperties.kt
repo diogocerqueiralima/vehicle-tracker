@@ -24,7 +24,7 @@ data class IngestionProperties(
     /**
      * The configuration of the replay mode.
      *
-     * @property file path to the file with the locations
+     * @property file path to the file with the positions
      */
     data class Replay(val file: Path)
 

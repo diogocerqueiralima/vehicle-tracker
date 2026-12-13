@@ -1,22 +1,22 @@
 package com.github.diogocerqueiralima.position.ingestion.infrastructure.mappers
 
-import com.github.diogocerqueiralima.position.ingestion.domain.model.Location
-import com.github.diogocerqueiralima.position.ingestion.infrastructure.dto.LocationDto
+import com.github.diogocerqueiralima.position.ingestion.domain.model.Position
+import com.github.diogocerqueiralima.position.ingestion.infrastructure.dto.PositionDto
 
 /**
- * This object is responsible for mapping between Location domain objects and their DTOs.
+ * This object is responsible for mapping between Position domain objects and their DTOs.
  */
-object LocationMapper {
+object PositionMapper {
 
     /**
-     * Converts a [LocationDto] to a [Location] domain object.
+     * Converts a [PositionDto] to a [Position] domain object.
      *
      * @param dto the DTO read from the replay file
      * @return the corresponding domain object
      * @throws IllegalArgumentException if the latitude or the longitude is out of range
      */
-    fun toDomain(dto: LocationDto): Location =
-        Location(
+    fun toDomain(dto: PositionDto): Position =
+        Position(
             dto.latitude,
             dto.longitude,
             dto.altitude,

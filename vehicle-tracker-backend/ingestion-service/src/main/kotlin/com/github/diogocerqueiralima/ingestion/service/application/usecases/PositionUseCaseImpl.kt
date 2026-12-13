@@ -1,9 +1,9 @@
 package com.github.diogocerqueiralima.ingestion.service.application.usecases
 
-import com.github.diogocerqueiralima.ingestion.service.application.commands.ReceiveLocationCommand
-import com.github.diogocerqueiralima.ingestion.service.domain.model.Location
-import com.github.diogocerqueiralima.ingestion.service.domain.ports.inbound.LocationUseCase
-import com.github.diogocerqueiralima.ingestion.service.domain.ports.outbound.LocationPublisher
+import com.github.diogocerqueiralima.ingestion.service.application.commands.ReceivePositionCommand
+import com.github.diogocerqueiralima.ingestion.service.domain.model.Position
+import com.github.diogocerqueiralima.ingestion.service.domain.ports.inbound.PositionUseCase
+import com.github.diogocerqueiralima.ingestion.service.domain.ports.outbound.PositionPublisher
 import org.springframework.stereotype.Service
 import java.time.Instant
 import java.time.LocalDateTime
@@ -11,11 +11,11 @@ import java.time.ZoneOffset
 import kotlin.math.floor
 
 @Service
-class LocationUseCaseImpl(private val locationPublisher: LocationPublisher) : LocationUseCase {
+class PositionUseCaseImpl(private val positionPublisher: PositionPublisher) : PositionUseCase {
 
-    override fun receive(command: ReceiveLocationCommand) {
+    override fun receive(command: ReceivePositionCommand) {
 
-        val location = Location(
+        val position = Position(
             timestamp = nmeaToInstant(command.date, command.time),
             latitude = nmeaCoordinateToDecimal(command.latitude, command.latitudeDirection),
             longitude = nmeaCoordinateToDecimal(command.longitude, command.longitudeDirection),
@@ -25,7 +25,7 @@ class LocationUseCaseImpl(private val locationPublisher: LocationPublisher) : Lo
             deviceId = command.deviceId
         )
 
-        locationPublisher.publish(location)
+        positionPublisher.publish(position)
     }
 
     /**

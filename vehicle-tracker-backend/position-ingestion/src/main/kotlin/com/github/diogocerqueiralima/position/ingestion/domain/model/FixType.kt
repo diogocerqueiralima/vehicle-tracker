@@ -1,7 +1,7 @@
 package com.github.diogocerqueiralima.position.ingestion.domain.model
 
 /**
- * The type of GPS fix behind a location.
+ * The type of GPS fix behind a position.
  */
 enum class FixType {
 

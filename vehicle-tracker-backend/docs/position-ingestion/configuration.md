@@ -26,14 +26,14 @@ The module simulates a single device.
 | `INGESTION_REPORT_INTERVAL_SECONDS` | Interval between two reports. | `30` |
 | `INGESTION_MAX_REPORTS` | Number of reports before the module stops. Empty means no limit. | empty |
 
-The default interval matches the default reporting interval of a moving device. See [Location Data](../../../vehicle-tracker-embedded/docs/data/location-data.md#location-data-reporting-frequency).
+The default interval matches the default reporting interval of a moving device. See [Position Data](../../../vehicle-tracker-embedded/docs/data/position-data.md#position-data-reporting-frequency).
 
 ## Replay mode
 
 | Variable | Description | Default |
 |---|---|---|
-| `INGESTION_REPLAY_FILE` | Path to the file with the locations to publish. It sets the `ingestion.replay.file` property. Required in replay mode. See [Modes](modes.md). | none |
-| `INGESTION_LOOP` | `true` to start again after the last location, `false` to stop. | `false` |
+| `INGESTION_REPLAY_FILE` | Path to the file with the positions to publish. It sets the `ingestion.replay.file` property. Required in replay mode. See [Modes](modes.md). | none |
+| `INGESTION_LOOP` | `true` to start again after the last position, `false` to stop. | `false` |
 
 ## Route mode
 
