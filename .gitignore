@@ -1,3 +1,9 @@
 .vscode
 .idea
 .claude/settings.local.json
+gradlew.bat
+build
+.gradle
+.env
+certs
+.kotlin

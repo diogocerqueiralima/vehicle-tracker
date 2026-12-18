@@ -11,9 +11,7 @@ Purpose: collect vehicle telemetry from hardware devices, expose to users. Users
 
 # Repository Structure
 
-Independent directories:
-
-- '/vehicle-tracker-backend': all backend services (Asset Service, Identity Service, others). Kotlin + Spring Boot.
+Backend services (Asset Service, Identity Service, others) are Gradle modules at the repository root. Kotlin + Spring Boot.
 
 Agents must **identify the correct module before making changes**.
 

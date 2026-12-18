@@ -4,7 +4,10 @@ on:
   push:
     branches: [ "main" ]
     paths:
-      - 'vehicle-tracker-backend/**'
+      - '**'
+      - '!.claude/**'
+      - '!docs/**'
+      - '!**.md'
       - '.github/workflows/delivery.yml'
       - '.github/scripts/changed-images.sh'
   workflow_dispatch:
@@ -80,7 +83,7 @@ jobs:
           SERVICES: ${{ steps.images.outputs.services }}
         run: |
           for service in $SERVICES; do
-            (cd "vehicle-tracker-backend/$service/container" && ./buildAndPushContainer.sh)
+            (cd "$service/container" && ./buildAndPushContainer.sh)
           done
 
       # The services without a new tag keep their deployed version
