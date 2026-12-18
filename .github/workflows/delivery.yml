@@ -60,6 +60,19 @@ jobs:
           echo "Images to build: ${services:-none}"
           echo "services=$services" >> "$GITHUB_OUTPUT"
 
+      # Harbor is only reachable through the VPN
+      - name: Set up WireGuard Connection
+        if: steps.images.outputs.services != ''
+        env:
+          WG_CONFIG_FILE: ${{ secrets.WG_CONFIG_FILE }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wireguard-tools resolvconf
+          sudo install -d -m 700 /etc/wireguard
+          printf '%s\n' "$WG_CONFIG_FILE" | sudo tee /etc/wireguard/wg0.conf > /dev/null
+          sudo chmod 600 /etc/wireguard/wg0.conf
+          sudo wg-quick up wg0
+
       - name: Trust Harbor CA in Podman
         if: steps.images.outputs.services != ''
         env:
@@ -127,3 +140,7 @@ jobs:
           # 2. The run fails if the deploy fails
           echo "Deploy run: https://github.com/$INFRASTRUCTURE_REPOSITORY/actions/runs/$run_id"
           gh run watch "$run_id" --repo "$INFRASTRUCTURE_REPOSITORY" --exit-status
+
+      - name: Tear down WireGuard
+        if: always()
+        run: sudo wg-quick down wg0 || true
