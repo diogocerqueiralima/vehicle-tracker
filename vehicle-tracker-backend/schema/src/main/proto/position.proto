@@ -4,8 +4,8 @@ package com.github.diogocerqueiralima.schema.proto;
 
 option java_multiple_files = true;
 
-// The position data a device reports, as described in vehicle-tracker-embedded/docs/data/position-data.md,
-// with the metadata described in vehicle-tracker-embedded/docs/data/overview.md.
+// The position data a device reports, as described in vehicle-tracker-firmware docs/data/position-data.md,
+// with the metadata described in vehicle-tracker-firmware docs/data/overview.md.
 message Position {
 
   // Numbers of removed fields, which must not be used again

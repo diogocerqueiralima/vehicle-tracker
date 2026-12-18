@@ -28,7 +28,7 @@ This pattern applies to all data published by a device:
 
 ## Position Data Handling
 
-For the position data format, see [position-data.md](../../vehicle-tracker-embedded/docs/data/position-data.md) in the embedded docs.
+For the position data format, see [position-data.md](https://github.com/diogocerqueiralima/vehicle-tracker-firmware/blob/main/docs/data/position-data.md) in the embedded docs.
 
 The devices report their position data in a Protobuf format over MQTT with mTLS for secure communication.
 The backend receives this data through the Ingestion Service and publishes it to the Position Processor through Kafka.

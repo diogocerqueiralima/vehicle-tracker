@@ -22,7 +22,7 @@ The module simulates a single device, identified by the topic in `MQTT_TOPIC`. O
 | `INGESTION_MODE` | `replay` or `route`, in lower or upper case. It sets the `ingestion.mode` property. Any other value stops the module at startup. See [Modes](modes.md). | `replay` |
 | `INGESTION_REPORT_INTERVAL_SECONDS` | Interval between two reports. | `30` |
 
-The default interval matches the default reporting interval of a moving device. See [Position Data](../../../vehicle-tracker-embedded/docs/data/position-data.md#position-data-reporting-frequency).
+The default interval matches the default reporting interval of a moving device. See [Position Data](https://github.com/diogocerqueiralima/vehicle-tracker-firmware/blob/main/docs/data/position-data.md#position-data-reporting-frequency).
 
 ## Replay mode
 
