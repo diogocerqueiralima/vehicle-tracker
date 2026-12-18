@@ -1,23 +1,19 @@
 # Project Overview
 
-Repo hold full codebase for **Vehicle Tracker system**.
+Repo hold backend of **Vehicle Tracker system**.
 
 Components:
 
 - Backend services (Asset Service, Identity Service, etc.)
-- Mobile application
-- Embedded software for devices
 - Database schemas
 
-Purpose: collect vehicle telemetry from hardware devices, expose to users via mobile. Users track vehicles real-time, view history, manage assets.
+Purpose: collect vehicle telemetry from hardware devices, expose to users. Users track vehicles real-time, view history, manage assets.
 
 # Repository Structure
 
 Independent directories:
 
 - '/vehicle-tracker-backend': all backend services (Asset Service, Identity Service, others). Kotlin + Spring Boot.
-- Mobile app (Kotlin + Jetpack Compose) lives in its own repository: https://github.com/diogocerqueiralima/vehicle-tracker-mobile
-- Firmware (embedded software for hardware devices, C + esp-idf) lives in its own repository: https://github.com/diogocerqueiralima/vehicle-tracker-firmware
 
 Agents must **identify the correct module before making changes**.
 
