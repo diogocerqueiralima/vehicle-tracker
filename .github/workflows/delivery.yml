@@ -1,11 +1,10 @@
-name: Backend & Infrastructure Delivery
+name: Backend Delivery
 
 on:
   push:
     branches: [ "main" ]
     paths:
       - 'vehicle-tracker-backend/**'
-      - 'vehicle-tracker-infrastructure/**'
       - '.github/workflows/delivery.yml'
       - '.github/scripts/changed-images.sh'
   workflow_dispatch:
@@ -14,68 +13,44 @@ on:
         description: Build and push every image
         type: boolean
         default: false
-      rollback:
-        description: 'Deploy an older image, without building. Format: api-gateway=0123456789'
-        type: string
-        required: false
 
-# One run at a time: each one compares with the versions that the run before it deployed
+# One run at a time: each one compares with the commit that the run before it delivered
 concurrency:
   group: delivery
   cancel-in-progress: false
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  # Builds and pushes the images that changed, and then deploys. A failed step stops the run.
+  # Builds and pushes the images that changed, and then starts the deploy in the infrastructure
+  # repository and waits for it. A failed step stops the run.
   deliver:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
-      ANSIBLE_PRIVATE_KEY_FILE: ~/.ssh/deploy_key
-      ANSIBLE_HOST_KEY_CHECKING: 'False'
+      INFRASTRUCTURE_REPOSITORY: diogocerqueiralima/vehicle-tracker-infrastructure
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # the images are compared with older commits
+          fetch-depth: 0 # the images are compared with an older commit
 
-      - name: Set up WireGuard Connection
+      # A run counts only if the deploy succeeded, so a failed or cancelled run is built again
+      - name: Find the last delivered commit
+        id: last
         env:
-          WG_CONFIG_FILE: ${{ secrets.WG_CONFIG_FILE }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq wireguard-tools resolvconf
-          sudo install -d -m 700 /etc/wireguard
-          printf '%s\n' "$WG_CONFIG_FILE" | sudo tee /etc/wireguard/wg0.conf > /dev/null
-          sudo chmod 600 /etc/wireguard/wg0.conf
-          sudo wg-quick up wg0
-
-      - name: Load the SSH key
-        env:
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-        run: |
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-
-      - name: Install Ansible
-        working-directory: vehicle-tracker-infrastructure/ansible
-        run: |
-          python3 -m pip install --quiet ansible-core
-          ansible-galaxy collection install -r requirements.yml
-
-      - name: Read the deployed versions
-        if: inputs.rollback == ''
-        working-directory: vehicle-tracker-infrastructure/ansible
-        run: ansible-playbook playbooks/read-versions.yml -e "versions_file=$RUNNER_TEMP/deployed-versions"
+          sha=$(gh run list --workflow delivery.yml --branch main --status success --limit 1 \
+            --json headSha --jq '.[0].headSha // ""')
+          echo "Last delivered commit: ${sha:-none}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Find the images that changed
         id: images
-        if: inputs.rollback == ''
         env:
-          DEPLOYED_FILE: ${{ runner.temp }}/deployed-versions
-          BEFORE_SHA: ${{ github.event.before }}
+          LAST_DELIVERED_SHA: ${{ steps.last.outputs.sha }}
           REBUILD_ALL: ${{ inputs.rebuild_all }}
         run: |
           services=$(bash .github/scripts/changed-images.sh asset-service api-gateway identity-service)
@@ -109,37 +84,43 @@ jobs:
           done
 
       # The services without a new tag keep their deployed version
-      - name: Deploy with Ansible
-        working-directory: vehicle-tracker-infrastructure/ansible
+      - name: Start the deploy
+        id: deploy
+        if: steps.images.outputs.services != ''
         env:
+          GH_TOKEN: ${{ secrets.INFRASTRUCTURE_DISPATCH_TOKEN }}
           SERVICES: ${{ steps.images.outputs.services }}
-          ROLLBACK: ${{ inputs.rollback }}
-          HARBOR_URL: ${{ secrets.HARBOR_URL }}
-          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
-          KEYCLOAK_ISSUER_URI: ${{ secrets.KEYCLOAK_ISSUER_URI }}
         run: |
-          if [ -n "$ROLLBACK" ]; then
-            if ! [[ "$ROLLBACK" =~ ^[a-z0-9-]+=[0-9a-f]{10}$ ]]; then
-              echo "rollback must look like api-gateway=0123456789" >&2
-              exit 1
-            fi
-            # A mistyped name would otherwise be ignored
-            if ! grep -qx "  - name: ${ROLLBACK%=*}" inventory/production/group_vars/all.yml; then
-              echo "${ROLLBACK%=*} is not a service in app_services" >&2
-              exit 1
-            fi
-            new_tags=$(jq -nc --arg service "${ROLLBACK%=*}" --arg tag "${ROLLBACK#*=}" '{($service): $tag}')
-          else
-            new_tags=$(jq -nc --arg services "$SERVICES" --arg tag "${GITHUB_SHA:0:10}" \
-              '[$services | split(" ")[] | select(. != "") | {(.): $tag}] | add // {}')
+          # 1. The image tag is the first 10 characters of the commit that built it
+          new_tags=$(jq -nc --arg services "$SERVICES" --arg tag "${GITHUB_SHA:0:10}" \
+            '[$services | split(" ")[] | select(. != "") | {(.): $tag}] | add // {}')
+
+          # 2. The source is in the title of the run, which is how this run finds it
+          source="backend-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh workflow run deploy.yml --repo "$INFRASTRUCTURE_REPOSITORY" --ref main \
+            -f new_image_tags="$new_tags" -f source="$source"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for the deploy
+        if: steps.images.outputs.services != ''
+        env:
+          GH_TOKEN: ${{ secrets.INFRASTRUCTURE_DISPATCH_TOKEN }}
+          SOURCE: ${{ steps.deploy.outputs.source }}
+        run: |
+          # 1. The run takes a few seconds to appear
+          run_id=""
+          for _ in $(seq 1 30); do
+            run_id=$(gh run list --repo "$INFRASTRUCTURE_REPOSITORY" --workflow deploy.yml --event workflow_dispatch \
+              --limit 20 --json databaseId,displayTitle \
+              --jq "[.[] | select(.displayTitle == \"Deploy $SOURCE\")][0].databaseId // \"\"")
+            [ -n "$run_id" ] && break
+            sleep 5
+          done
+          if [ -z "$run_id" ]; then
+            echo "Could not find the deploy run for $SOURCE" >&2
+            exit 1
           fi
-          ansible-playbook playbooks/deploy.yml -e "{\"new_image_tags\": $new_tags}"
 
-      - name: Remove the SSH key
-        if: always()
-        run: rm -f ~/.ssh/deploy_key
-
-      - name: Tear down WireGuard
-        if: always()
-        run: sudo wg-quick down wg0 || true
+          # 2. The run fails if the deploy fails
+          echo "Deploy run: https://github.com/$INFRASTRUCTURE_REPOSITORY/actions/runs/$run_id"
+          gh run watch "$run_id" --repo "$INFRASTRUCTURE_REPOSITORY" --exit-status
