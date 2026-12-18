@@ -1,9 +1,0 @@
-build/
-managed_components/**
-.cache
-.vscode
-build.clang
-dependencies.lock
-sdkconfig.old
-CMakeFiles
-.cmake

@@ -17,7 +17,7 @@ Independent directories:
 
 - '/vehicle-tracker-backend': all backend services (Asset Service, Identity Service, others). Kotlin + Spring Boot.
 - '/vehicle-tracker-mobile': mobile app. Kotlin + Jetpack Compose.
-- '/vehicle-tracker-embedded': embedded software for hardware devices. C + esp-idf.
+- Firmware (embedded software for hardware devices, C + esp-idf) lives in its own repository: https://github.com/diogocerqueiralima/vehicle-tracker-firmware
 
 Agents must **identify the correct module before making changes**.
 
@@ -72,12 +72,6 @@ Hold business logic: business rules and logic code. **No backend communication c
 ### Infrastructure Layer
 
 Talk to backend services. Hold HTTP request code, response handling, DataStore persistence, other backend communication. **No business logic.**
-
-# Embedded Architecture
-
-Embedded software follow no specific architecture pattern for now, but organize for easy maintenance and scaling. Code modular, well-structured, clear separation of concerns. Embedded software collect telemetry from hardware devices, send to backend services. Also handle hardware component communication, ensure reliable transmission to backend.
-
-`vehicle-tracker-embedded` module compile with `-std=gnu23` (GNU dialect of C23). C23 features like `nullptr` available and already used in codebase.
 
 # Database Schema Changes
 

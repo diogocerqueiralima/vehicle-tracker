@@ -6,7 +6,7 @@ The module has two modes that decide how positions are produced. The mode is set
 
 The module does not generate positions. It publishes the positions listed in a file that we produce ourselves.
 
-- The file is a JSON array of positions. Each position has the attributes in [Position Data](../../../vehicle-tracker-embedded/docs/data/position-data.md), such as `latitude`, `longitude`, `altitude`, `speed`, `heading` and `fix_type`.
+- The file is a JSON array of positions. Each position has the attributes in [Position Data](https://github.com/diogocerqueiralima/vehicle-tracker-firmware/blob/main/docs/data/position-data.md), such as `latitude`, `longitude`, `altitude`, `speed`, `heading` and `fix_type`.
 - The module publishes one position per reporting interval, in the order of the file. The report `timestamp` is set by the module from the simulated clock, as described in [Publishing](publishing.md).
 - When the last position is published, the module stops, or starts again from the first position, depending on the configuration.
 
