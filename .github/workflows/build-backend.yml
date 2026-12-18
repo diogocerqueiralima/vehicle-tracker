@@ -12,16 +12,19 @@ jobs:
       backend: ${{ steps.filter.outputs.backend }}
     steps:
       - uses: actions/checkout@v4
+      # Every pattern must match, so a file under a negated pattern never counts as a change
       - uses: dorny/paths-filter@v3
         id: filter
         with:
+          predicate-quantifier: every
           filters: |
             backend:
               - '**'
-              - '!.claude/**'
               - '!docs/**'
-              - '!**.md'
-              - '.github/workflows/build-backend.yml'
+              - '!.claude/**'
+              - '!**/*.md'
+              - '!.gitignore'
+              - '!.github/workflows/claude*.yml'
 
   test:
     needs: changes
