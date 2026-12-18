@@ -28,18 +28,18 @@ The backend cannot tell the simulated reports from real ones, because they use t
 
 ## How to run
 
-The module is a Gradle module under `vehicle-tracker-backend/`.
+The module is a Gradle module of this repository.
 
 1. Start a local MQTT broker, for example Mosquitto. Never point the module at a production broker.
 2. Set the configuration through environment variables. See [Configuration](configuration.md).
-3. From `vehicle-tracker-backend/`, run:
+3. From the repository root, run:
 
 ```
 INGESTION_REPLAY_FILE=../docs/position-ingestion/examples/replay.json \
   ./gradlew :position-ingestion:bootRun
 ```
 
-A relative path is resolved from the module directory, `vehicle-tracker-backend/position-ingestion/`.
+A relative path is resolved from the module directory, `position-ingestion/`.
 
 The module runs until it is stopped, or until a route finishes when it is configured to stop at the end.
 

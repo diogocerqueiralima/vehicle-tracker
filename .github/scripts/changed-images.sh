@@ -9,14 +9,11 @@
 # Run it from the repository root.
 set -euo pipefail
 
-backend_dir=vehicle-tracker-backend
-
 # Prints the paths that go into the image of a service: the sources of the COPY lines in its
 # Containerfile (all arguments except the last one, which is the destination).
 image_sources() {
-    local containerfile="$backend_dir/$1/container/Containerfile"
-    awk -v dir="$backend_dir" \
-        '$1 == "COPY" && $2 !~ /^--/ { for (i = 2; i < NF; i++) print dir "/" $i }' "$containerfile"
+    local containerfile="$1/container/Containerfile"
+    awk '$1 == "COPY" && $2 !~ /^--/ { for (i = 2; i < NF; i++) print $i }' "$containerfile"
 }
 
 # Succeeds if the image of a service is different between a commit and GITHUB_SHA. Exits the script

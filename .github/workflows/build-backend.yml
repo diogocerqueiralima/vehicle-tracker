@@ -17,7 +17,10 @@ jobs:
         with:
           filters: |
             backend:
-              - 'vehicle-tracker-backend/**'
+              - '**'
+              - '!.claude/**'
+              - '!docs/**'
+              - '!**.md'
               - '.github/workflows/build-backend.yml'
 
   test:
@@ -34,7 +37,6 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Run backend tests
-        working-directory: vehicle-tracker-backend
         run: ./gradlew test
 
   build:
@@ -47,7 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build ${{ matrix.service }} image
-        working-directory: vehicle-tracker-backend/${{ matrix.service }}/container
+        working-directory: ${{ matrix.service }}/container
         run: ./buildContainer.sh
 
   build-status:
