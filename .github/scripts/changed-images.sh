@@ -1,18 +1,15 @@
 #!/usr/bin/env bash
 # Prints the services whose image must be built and pushed, separated by spaces.
 #
-# A service changed if a file copied into its image is different. A service in `app_services` is
-# compared with its deployed version, so a change is not lost if a run fails or is cancelled. If it has
-# no deployed version yet, it is printed. Any other service is compared with the commit before the push.
+# A service changed if a file copied into its image is different from the last commit that was
+# delivered. Without a delivered commit, or with REBUILD_ALL=true, every service is printed.
 #
-# Takes the service names as arguments. Needs GITHUB_SHA, a checkout with the full history and
-# DEPLOYED_FILE, with one `service=tag` line per deployed version (from read-versions.yml).
-# BEFORE_SHA is the commit before the push, empty in a manual run. REBUILD_ALL=true prints every service.
+# Takes the service names as arguments. Needs GITHUB_SHA and a checkout with the full history.
+# LAST_DELIVERED_SHA is the commit of the last successful delivery, empty if there is none.
 # Run it from the repository root.
 set -euo pipefail
 
 backend_dir=vehicle-tracker-backend
-vars_file=vehicle-tracker-infrastructure/ansible/inventory/production/group_vars/all.yml
 
 # Prints the paths that go into the image of a service: the sources of the COPY lines in its
 # Containerfile (all arguments except the last one, which is the destination).
@@ -44,30 +41,13 @@ image_changed() {
     [ "$status" -eq 1 ]
 }
 
-deployed=$(cat "$DEPLOYED_FILE")
-app_services=$(awk '/^app_services:/ { found = 1; next } /^[^ #]/ { found = 0 } found && /^  - name: / { print $3 }' "$vars_file")
-if [ -z "$app_services" ]; then
-    echo "No services found in app_services" >&2
-    exit 1
-fi
-
+since=${LAST_DELIVERED_SHA:-}
 changed=()
 
 for service in "$@"; do
-    since=$(sed -n "s/^$service=//p" <<< "$deployed")
-
-    if [ "${REBUILD_ALL:-}" = true ]; then
+    if [ "${REBUILD_ALL:-}" = true ] || [ -z "$since" ]; then
         changed+=("$service")
         continue
-    fi
-
-    if [ -z "$since" ]; then
-        if grep -qx "$service" <<< "$app_services"; then
-            changed+=("$service")
-            continue
-        fi
-        since=${BEFORE_SHA:-}
-        [ -n "$since" ] || continue
     fi
 
     # The messages go to stderr, because stdout is the list
